@@ -1,0 +1,38 @@
+# Exclude raw brochure folders & large PDFs from Vercel deployments
+# Normalized web images live in /public/desarrollos/
+**/*.pdf
+**/*.html
+DNC BrickHouse.pdf
+alcalde-mil
+altos-del-parque
+argentina-824
+aurea
+avila-y-leon
+brasilia
+castanos-19-2
+cedros-1180
+coordenada-central
+coordenada-lafayette
+distrito-republica
+duo-24
+liiv-jardines-del-country
+liiv-vallarta
+livet-ottawa
+luum
+nibele-americana
+nibele-centro-historico
+nibele-libertad
+nibele-moderna
+punta-foresta
+punta-norte
+punta-patria
+regina-central
+ridenza-61
+soho
+the-one
+the-prime
+torre-central
+tres-lagos
+zenith
+inventario.json
+inventario_brickhouse.csv

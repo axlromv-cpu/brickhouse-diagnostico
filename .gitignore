@@ -1,0 +1,66 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# OS / Windows
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Environment variables
+.env
+.env*.local
+env.local
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Raw heavy brochure source folders (images are already normalized in /public/desarrollos)
+/*.pdf
+**/*.pdf
+**/*.html
+alcalde-mil/
+altos-del-parque/
+argentina-824/
+aurea/
+avila-y-leon/
+brasilia/
+castanos-19-2/
+cedros-1180/
+coordenada-central/
+coordenada-lafayette/
+distrito-republica/
+duo-24/
+liiv-jardines-del-country/
+liiv-vallarta/
+livet-ottawa/
+luum/
+nibele-americana/
+nibele-centro-historico/
+nibele-libertad/
+nibele-moderna/
+punta-foresta/
+punta-norte/
+punta-patria/
+regina-central/
+ridenza-61/
+soho/
+the-one/
+the-prime/
+torre-central/
+tres-lagos/
+zenith/
