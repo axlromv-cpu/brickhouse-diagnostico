@@ -64,3 +64,6 @@ the-prime/
 torre-central/
 tres-lagos/
 zenith/
+
+.vercel
+.env*
