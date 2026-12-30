@@ -3,10 +3,12 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   BedDouble,
   Building,
   Building2,
+  Calculator,
   CalendarClock,
   Car,
   Check,
@@ -29,10 +31,12 @@ import AnalyzingScreen from "@/components/AnalyzingScreen";
 import BrandHeader from "@/components/BrandHeader";
 import ResultsView from "@/components/ResultsView";
 import WelcomeHero from "@/components/WelcomeHero";
+import { GASTOS_ESCRITURACION_MINIMOS } from "@/lib/finanzas";
+import { formatearPrecioMXN } from "@/lib/inventario";
 import type {
   ConversacionTurnoResponse,
   DiagnosticoResponse,
-  RangoPresupuesto,
+  EstimacionFinanciera,
   RespuestasDNC,
 } from "@/lib/types";
 
@@ -40,7 +44,8 @@ type ScreenPhase = "welcome" | "quiz" | "analyzing" | "results";
 
 interface DiagnosticoAppProps {
   zonasDisponibles: string[];
-  rangosPresupuesto: RangoPresupuesto[];
+  precioMinimoBase: number;
+  presupuestoMinimoRecomendado: number;
   totalDesarrollos: number;
 }
 
@@ -49,6 +54,8 @@ interface StepPrompt {
   pregunta: string;
   subtitulo: string;
   respuestaAnterior?: string;
+  opcionesViablesCount?: number;
+  estimacionFinanciera?: EstimacionFinanciera;
 }
 
 const TOTAL_STEPS = 11;
@@ -62,11 +69,11 @@ const INITIAL_FORM: Partial<RespuestasDNC> = {
 
 const INITIAL_PROMPT: StepPrompt = {
   reaccion:
-    "Hola, soy tu Asesor Patrimonial IA de Brickhouse. Antes de mostrarte departamentos o precios, quiero entender qué meta o situación real quieres resolver hoy.",
+    "Hola, soy tu Experto Financiero e Inmobiliario IA de Brickhouse. Antes de mostrarte desarrollos o precios, analizaremos tu meta real y tu capacidad financiera para recomendarte solo opciones viables.",
   pregunta:
-    "¿Cuál es la situación principal que te gustaría lograr con esta propiedad?",
+    "¿Cuál es la situación principal que te gustaría resolver con esta propiedad?",
   subtitulo:
-    "Cada respuesta adapta mi siguiente pregunta para darte un diagnóstico hecho a tu medida.",
+    "Cada respuesta adapta mi análisis y mi siguiente pregunta a tu caso real.",
 };
 
 const slideVariants = {
@@ -84,15 +91,29 @@ const slideVariants = {
   }),
 };
 
+function formatDigitsWithCommas(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  return Number.parseInt(digits, 10).toLocaleString("es-MX");
+}
+
+function parseCurrencyDigits(raw: string): number {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return 0;
+  return Number.parseInt(digits, 10) || 0;
+}
+
 export default function DiagnosticoApp({
   zonasDisponibles,
-  rangosPresupuesto,
+  precioMinimoBase,
+  presupuestoMinimoRecomendado,
   totalDesarrollos,
 }: DiagnosticoAppProps) {
   const [phase, setPhase] = useState<ScreenPhase>("welcome");
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState(1);
   const [form, setForm] = useState<Partial<RespuestasDNC>>(INITIAL_FORM);
+  const [budgetInput, setBudgetInput] = useState<string>("");
   const [stepPrompts, setStepPrompts] = useState<Record<number, StepPrompt>>({
     1: INITIAL_PROMPT,
   });
@@ -111,6 +132,7 @@ export default function DiagnosticoApp({
 
   const handleStart = () => {
     setForm(INITIAL_FORM);
+    setBudgetInput("");
     setStepPrompts({ 1: INITIAL_PROMPT });
     setStep(1);
     setDirection(1);
@@ -122,6 +144,7 @@ export default function DiagnosticoApp({
 
   const handleReset = () => {
     setForm(INITIAL_FORM);
+    setBudgetInput("");
     setStepPrompts({ 1: INITIAL_PROMPT });
     setDiagnostico(null);
     setErrorMsg(null);
@@ -182,6 +205,8 @@ export default function DiagnosticoApp({
           pregunta: turno.pregunta,
           subtitulo: turno.subtitulo,
           respuestaAnterior: displayAnswer,
+          opcionesViablesCount: turno.opciones_viables_count,
+          estimacionFinanciera: turno.estimacion_financiera,
         },
       }));
       setStep(nextStep);
@@ -189,7 +214,7 @@ export default function DiagnosticoApp({
       setStepPrompts((prev) => ({
         ...prev,
         [nextStep]: {
-          reaccion: `Perfecto, tomo nota de "${displayAnswer}" para afinar tu diagnóstico.`,
+          reaccion: `Perfecto, tomo nota de "${displayAnswer}" para afinar tu diagnóstico financiero.`,
           pregunta: "Sigamos personalizando tu análisis patrimonial:",
           subtitulo: "Elige la opción que mejor refleje tu situación actual.",
           respuestaAnterior: displayAnswer,
@@ -201,6 +226,31 @@ export default function DiagnosticoApp({
       setPendingAnswerText("");
       scrollTop();
     }
+  };
+
+  const handleBudgetSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericBudget = parseCurrencyDigits(budgetInput);
+
+    if (!numericBudget) {
+      setErrorMsg(
+        "Escribe el presupuesto total en MXN que tienes contemplado invertir."
+      );
+      return;
+    }
+
+    if (numericBudget < presupuestoMinimoRecomendado) {
+      setErrorMsg(
+        `Nuestro desarrollo más accesible inicia en ${formatearPrecioMXN(precioMinimoBase)} más ~$200,000 MXN de gastos de escrituración, por lo que te sugerimos un presupuesto mínimo de ${formatearPrecioMXN(presupuestoMinimoRecomendado)} para opciones viables.`
+      );
+      return;
+    }
+
+    const label = `${formatearPrecioMXN(numericBudget)} MXN`;
+    responderYAvanzar(label, {
+      presupuestoTotal: numericBudget,
+      presupuestoLabel: label,
+    });
   };
 
   const toggleZona = (zona: string) => {
@@ -225,7 +275,10 @@ export default function DiagnosticoApp({
     const cleanName = (form.nombre ?? "").trim().replace(/\s+/g, " ");
     const cleanEmail = (form.correo ?? "").trim().toLowerCase();
 
-    if (cleanName.split(" ").filter(Boolean).length < 2 || cleanName.length < 5) {
+    if (
+      cleanName.split(" ").filter(Boolean).length < 2 ||
+      cleanName.length < 5
+    ) {
       setErrorMsg(
         "Por favor ingresa tu nombre completo (nombre y apellido) para validar tu diagnóstico."
       );
@@ -239,6 +292,11 @@ export default function DiagnosticoApp({
       return;
     }
 
+    const finalBudget =
+      form.presupuestoTotal && form.presupuestoTotal >= presupuestoMinimoRecomendado
+        ? form.presupuestoTotal
+        : presupuestoMinimoRecomendado;
+
     const payload: RespuestasDNC = {
       objetivo: form.objetivo ?? "Dejar de rentar y tener hogar propio",
       noNegociable: form.noNegociable ?? "Ubicación y conectividad",
@@ -250,17 +308,12 @@ export default function DiagnosticoApp({
         form.zonas && form.zonas.length > 0
           ? form.zonas
           : ["Abierto a recomendaciones"],
-      presupuestoId: form.presupuestoId ?? rangosPresupuesto[1]?.id ?? "2.5m-3.2m",
+      presupuestoTotal: finalBudget,
       presupuestoLabel:
-        form.presupuestoLabel ??
-        rangosPresupuesto[1]?.label ??
-        "$2.5M a $3.2M MXN",
-      presupuestoMin: form.presupuestoMin ?? 2_500_000,
-      presupuestoMax:
-        form.presupuestoMax !== undefined ? form.presupuestoMax : 3_200_000,
+        form.presupuestoLabel ?? `${formatearPrecioMXN(finalBudget)} MXN`,
+      formaPago: form.formaPago ?? "Crédito hipotecario por estimación",
       recamaras: form.recamaras ?? "Indistinto",
       estacionamientos: form.estacionamientos ?? "Indistinto",
-      formaPago: form.formaPago ?? "Crédito hipotecario - necesito asesoría",
       nombre: cleanName,
       correo: cleanEmail,
     };
@@ -305,6 +358,7 @@ export default function DiagnosticoApp({
   };
 
   const currentPrompt = stepPrompts[step] ?? INITIAL_PROMPT;
+  const parsedLiveBudget = parseCurrencyDigits(budgetInput);
   const firstNameForLoading =
     (form.nombre ?? "").trim().split(/\s+/)[0] || "Cliente";
 
@@ -361,10 +415,16 @@ export default function DiagnosticoApp({
                   </span>
                   <div className="text-left">
                     <span className="block text-xs font-bold text-white">
-                      Asesor Patrimonial IA · Brickhouse
+                      Experto Financiero IA · Brickhouse
                     </span>
                     <span className="flex items-center gap-1.5 text-xs text-slate-300">
-                      <span>Analizando tu respuesta</span>
+                      <span>
+                        {step === 7
+                          ? "Evaluando viabilidad contra inventario real"
+                          : step === 8
+                            ? "Calculando capacidad de ingreso mensual"
+                            : "Analizando tu respuesta"}
+                      </span>
                       <span className="inline-flex gap-0.5">
                         <span className="h-1 w-1 rounded-full bg-amber-400 animate-bounce [animation-delay:-0.25s]" />
                         <span className="h-1 w-1 rounded-full bg-amber-400 animate-bounce [animation-delay:-0.12s]" />
@@ -385,17 +445,17 @@ export default function DiagnosticoApp({
                 transition={{ duration: 0.26, ease: "easeOut" }}
                 className="w-full space-y-6"
               >
-                {/* AI Conversational Reaction Card (replaces previous step cleanly) */}
+                {/* AI Financial Advisor Reaction Card */}
                 <div className="space-y-4">
                   <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-slate-900/80 p-4 shadow-card backdrop-blur-md">
                     <span className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950">
                       <Building2 className="h-4 w-4" />
                       <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-slate-950 bg-emerald-400" />
                     </span>
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-amber-400">
-                          Asesor Brickhouse IA
+                          Experto Financiero Brickhouse IA
                         </span>
                         {currentPrompt.respuestaAnterior ? (
                           <span className="max-w-[200px] truncate rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 text-[10px] text-slate-300 sm:max-w-[260px]">
@@ -408,6 +468,13 @@ export default function DiagnosticoApp({
                       </p>
                     </div>
                   </div>
+
+                  {/* Live Financial Capacity Card right after Step 8 (Payment Scheme) */}
+                  {step === 9 && currentPrompt.estimacionFinanciera ? (
+                    <FinancialCapacityInlineCard
+                      finanzas={currentPrompt.estimacionFinanciera}
+                    />
+                  ) : null}
 
                   {/* Dynamically Adapted Question */}
                   <div className="space-y-1.5 pt-1">
@@ -716,29 +783,134 @@ export default function DiagnosticoApp({
                     </div>
                   ) : null}
 
-                  {/* PASO 7: PRESUPUESTO REAL */}
-                  {step === 7
-                    ? rangosPresupuesto.map((rango) => (
+                  {/* PASO 7: PRESUPUESTO EN BLANCO (CON MÍNIMO +$200,000 GASTOS) */}
+                  {step === 7 ? (
+                    <form
+                      onSubmit={handleBudgetSubmit}
+                      noValidate
+                      className="space-y-4"
+                    >
+                      <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3">
+                        <label
+                          htmlFor="brickhouse-presupuesto"
+                          className="block text-xs font-semibold uppercase tracking-wider text-slate-300"
+                        >
+                          Presupuesto total a invertir (MXN)
+                        </label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-amber-400">
+                            $
+                          </span>
+                          <input
+                            id="brickhouse-presupuesto"
+                            type="text"
+                            inputMode="numeric"
+                            autoFocus
+                            placeholder="Ej. 3,400,000"
+                            value={budgetInput}
+                            onChange={(e) => {
+                              setBudgetInput(
+                                formatDigitsWithCommas(e.target.value)
+                              );
+                              if (errorMsg) setErrorMsg(null);
+                            }}
+                            className="w-full rounded-2xl border border-slate-700 bg-slate-950/90 py-4 pl-10 pr-16 text-xl font-bold tracking-wide text-white placeholder:text-slate-600 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/25"
+                          />
+                          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                            MXN
+                          </span>
+                        </div>
+
+                        <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
+                          <span className="font-semibold text-amber-300">
+                            Mínimo recomendado:{" "}
+                            {formatearPrecioMXN(presupuestoMinimoRecomendado)}
+                          </span>{" "}
+                          — contempla{" "}
+                          <strong className="text-white">
+                            {formatearPrecioMXN(GASTOS_ESCRITURACION_MINIMOS)}
+                          </strong>{" "}
+                          de gastos estimados (escrituración, impuestos y avalúo)
+                          sobre nuestra opción base de{" "}
+                          {formatearPrecioMXN(precioMinimoBase)}.
+                        </div>
+
+                        {parsedLiveBudget >= presupuestoMinimoRecomendado ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200">
+                            <span>Valor neto disponible para inmueble:</span>
+                            <strong className="text-sm text-emerald-300">
+                              {formatearPrecioMXN(
+                                parsedLiveBudget - GASTOS_ESCRITURACION_MINIMOS
+                              )}
+                            </strong>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {errorMsg ? (
+                        <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs leading-relaxed text-rose-200 sm:text-sm">
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                          <span>{errorMsg}</span>
+                        </div>
+                      ) : null}
+
+                      <button
+                        type="submit"
+                        className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-6 py-4 text-base font-bold text-slate-950 shadow-glow transition-all hover:brightness-110 active:scale-[0.98]"
+                      >
+                        <span>Analizar viabilidad de mi presupuesto</span>
+                        <ArrowRight className="h-5 w-5" />
+                      </button>
+                    </form>
+                  ) : null}
+
+                  {/* PASO 8: FORMA DE PAGO (INMEDIATAMENTE DESPUÉS DEL PRESUPUESTO) */}
+                  {step === 8
+                    ? (
+                        [
+                          {
+                            value: "Recurso propio",
+                            title: "Recurso propio (Contado)",
+                            desc: "Acceso a mejores descuentos comerciales y cierre rápido sin intereses.",
+                            icon: Wallet,
+                          },
+                          {
+                            value: "Esquema mixto (recurso propio y crédito)",
+                            title: "Esquema mixto (recurso propio y crédito)",
+                            desc: "Combina tu capital/enganche con crédito hipotecario o Infonavit.",
+                            icon: Landmark,
+                          },
+                          {
+                            value: "Crédito hipotecario ya preaprobado",
+                            title: "Crédito hipotecario ya preaprobado",
+                            desc: "Ya cuentas con monto autorizado; te mostramos tu escenario mensual.",
+                            icon: ShieldCheck,
+                          },
+                          {
+                            value: "Crédito hipotecario por estimación",
+                            title: "Crédito por estimación (calcular ingreso mensual)",
+                            desc: "Calculamos ahora cuánto necesitas ganar al mes para este presupuesto.",
+                            icon: Calculator,
+                          },
+                        ] as const
+                      ).map((opt) => (
                         <OptionButton
-                          key={rango.id}
-                          selected={form.presupuestoId === rango.id}
-                          title={rango.label}
-                          description={rango.sublabel}
-                          icon={Wallet}
+                          key={opt.value}
+                          selected={form.formaPago === opt.value}
+                          title={opt.title}
+                          description={opt.desc}
+                          icon={opt.icon}
                           onClick={() =>
-                            responderYAvanzar(rango.label, {
-                              presupuestoId: rango.id,
-                              presupuestoLabel: rango.label,
-                              presupuestoMin: rango.min,
-                              presupuestoMax: rango.max,
+                            responderYAvanzar(opt.title, {
+                              formaPago: opt.value,
                             })
                           }
                         />
                       ))
                     : null}
 
-                  {/* PASO 8: RECÁMARAS */}
-                  {step === 8
+                  {/* PASO 9: RECÁMARAS */}
+                  {step === 9
                     ? (
                         [
                           {
@@ -776,8 +948,8 @@ export default function DiagnosticoApp({
                       ))
                     : null}
 
-                  {/* PASO 9: ESTACIONAMIENTO */}
-                  {step === 9
+                  {/* PASO 10: ESTACIONAMIENTO */}
+                  {step === 10
                     ? (
                         [
                           {
@@ -812,48 +984,13 @@ export default function DiagnosticoApp({
                       ))
                     : null}
 
-                  {/* PASO 10: PRECALIFICACIÓN FINANCIERA */}
-                  {step === 10
-                    ? (
-                        [
-                          {
-                            value: "Recurso propio",
-                            title: "Recurso propio (Contado)",
-                            desc: "Acceso a los mejores descuentos comerciales y cierre ágil.",
-                          },
-                          {
-                            value: "Crédito hipotecario ya preaprobado",
-                            title: "Crédito hipotecario ya preaprobado",
-                            desc: "Listo para entrega inmediata o apartar en preventa.",
-                          },
-                          {
-                            value: "Crédito hipotecario - necesito asesoría",
-                            title: "Crédito hipotecario (necesito asesoría)",
-                            desc: "Te apoyamos sin costo con comparativa bancaria o Infonavit.",
-                          },
-                          {
-                            value: "Esquema mixto (recurso propio y crédito)",
-                            title: "Esquema mixto (recurso propio y crédito)",
-                            desc: "Combina tu enganche o capital propio con crédito hipotecario o Infonavit.",
-                          },
-                        ] as const
-                      ).map((opt) => (
-                        <OptionButton
-                          key={opt.value}
-                          selected={form.formaPago === opt.value}
-                          title={opt.title}
-                          description={opt.desc}
-                          icon={Landmark}
-                          onClick={() =>
-                            responderYAvanzar(opt.title, { formaPago: opt.value })
-                          }
-                        />
-                      ))
-                    : null}
-
                   {/* PASO 11: VALIDACIÓN DE NOMBRE COMPLETO Y CORREO */}
                   {step === 11 ? (
-                    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                    <form
+                      onSubmit={handleSubmit}
+                      noValidate
+                      className="space-y-4"
+                    >
                       <div className="space-y-1.5">
                         <label
                           htmlFor="brickhouse-nombre"
@@ -910,8 +1047,9 @@ export default function DiagnosticoApp({
                           />
                         </div>
                         <p className="text-[11px] text-slate-400">
-                          Te enviaremos de inmediato una copia con tus 3
-                          propuestas personalizadas y acceso directo por WhatsApp.
+                          Te enviaremos tu diagnóstico financiero completo con tu
+                          Mejor Opción y alternativas ordenadas de menor a mayor
+                          precio.
                         </p>
                       </div>
 
@@ -937,6 +1075,103 @@ export default function DiagnosticoApp({
           </AnimatePresence>
         </section>
       ) : null}
+    </div>
+  );
+}
+
+function FinancialCapacityInlineCard({
+  finanzas,
+}: {
+  finanzas: EstimacionFinanciera;
+}) {
+  if (!finanzas.requiereCredito) {
+    return (
+      <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/30 p-4 space-y-2">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-300">
+          <Wallet className="h-4 w-4" />
+          Radiografía de tu Capital (Contado)
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div className="rounded-xl bg-slate-950/70 p-3 border border-slate-800">
+            <span className="block text-slate-400">Presupuesto total</span>
+            <strong className="text-sm text-white">
+              {formatearPrecioMXN(finanzas.presupuestoTotal)}
+            </strong>
+          </div>
+          <div className="rounded-xl bg-slate-950/70 p-3 border border-slate-800">
+            <span className="block text-slate-400">Neto para inmueble</span>
+            <strong className="text-sm text-emerald-300">
+              {formatearPrecioMXN(finanzas.valorMaximoInmueble)}
+            </strong>
+          </div>
+        </div>
+        <p className="text-[11px] text-slate-300">
+          Reservamos{" "}
+          <strong>{formatearPrecioMXN(finanzas.gastosEstimados)}</strong>{" "}
+          estimados para gastos de escrituración y avalúo.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-amber-400/40 bg-slate-950/90 p-4 space-y-3 shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+          <Calculator className="h-4 w-4 text-amber-400" />
+          Estimación de Ingreso Mensual Requerido
+        </span>
+        <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+          Banca MX · 20 años
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="rounded-xl border border-amber-500/30 bg-slate-900/90 p-3 space-y-1">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+            Crédito por monto capturado (
+            {formatearPrecioMXN(finanzas.montoCreditoTotal)})
+          </span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xs text-slate-400">Ingreso mensual est.:</span>
+            <strong className="text-base font-extrabold text-emerald-300">
+              {formatearPrecioMXN(finanzas.ingresoMensualCreditoTotal)}/mes
+            </strong>
+          </div>
+          <span className="block text-[11px] text-slate-400">
+            Mensualidad aprox.:{" "}
+            <strong className="text-slate-200">
+              {formatearPrecioMXN(finanzas.mensualidadCreditoTotal)}/mes
+            </strong>
+          </span>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 space-y-1">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Con 15% enganche (crédito{" "}
+            {formatearPrecioMXN(finanzas.montoCreditoConEnganche)})
+          </span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-xs text-slate-400">Ingreso mensual est.:</span>
+            <strong className="text-base font-extrabold text-amber-300">
+              {formatearPrecioMXN(finanzas.ingresoMensualConEnganche)}/mes
+            </strong>
+          </div>
+          <span className="block text-[11px] text-slate-400">
+            Mensualidad aprox.:{" "}
+            <strong className="text-slate-200">
+              {formatearPrecioMXN(finanzas.mensualidadConEnganche)}/mes
+            </strong>
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <span>
+          <strong>Importante:</strong> {finanzas.notaCargaCrediticia}
+        </span>
+      </div>
     </div>
   );
 }

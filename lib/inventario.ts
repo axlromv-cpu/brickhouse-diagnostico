@@ -1,9 +1,6 @@
 import inventarioLocal from "@/data/inventario.json";
-import type {
-  ModalidadPropiedad,
-  Propiedad,
-  RangoPresupuesto,
-} from "@/lib/types";
+import { GASTOS_ESCRITURACION_MINIMOS } from "@/lib/finanzas";
+import type { ModalidadPropiedad, Propiedad } from "@/lib/types";
 
 export interface InventarioResult {
   propiedades: Propiedad[];
@@ -239,54 +236,19 @@ export function obtenerZonasDisponibles(propiedades: Propiedad[]): string[] {
   return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, "es"));
 }
 
-export function obtenerRangosPresupuesto(
-  propiedades: Propiedad[]
-): RangoPresupuesto[] {
+export function obtenerPrecioMinimoDisponible(propiedades: Propiedad[]): number {
   const precios = propiedades
     .filter(esPropiedadDisponible)
     .map((p) => p.precio_desde)
     .filter((p): p is number => typeof p === "number" && p > 0);
 
-  const minPrecio = precios.length > 0 ? Math.min(...precios) : 1400000;
-  const minLabel = `$${(minPrecio / 1_000_000).toFixed(1)}M`;
+  return precios.length > 0 ? Math.min(...precios) : 1_410_000;
+}
 
-  return [
-    {
-      id: "hasta-2.5m",
-      label: "Hasta $2.5M MXN",
-      sublabel: `Opciones reales desde ${minLabel} MXN`,
-      min: 0,
-      max: 2_500_000,
-    },
-    {
-      id: "2.5m-3.2m",
-      label: "$2.5M a $3.2M MXN",
-      sublabel: "Mayor variedad en preventa y entrega inmediata",
-      min: 2_500_000,
-      max: 3_200_000,
-    },
-    {
-      id: "3.2m-4.5m",
-      label: "$3.2M a $4.5M MXN",
-      sublabel: "Zonas consolidadas y amenidades premium",
-      min: 3_200_000,
-      max: 4_500_000,
-    },
-    {
-      id: "4.5m-7m",
-      label: "$4.5M a $7.0M MXN",
-      sublabel: "Espacios amplios, 2 a 3 recámaras y alta plusvalía",
-      min: 4_500_000,
-      max: 7_000_000,
-    },
-    {
-      id: "mas-7m",
-      label: "Más de $7.0M MXN",
-      sublabel: "Segmento residencial de lujo (Andares / Virreyes)",
-      min: 7_000_000,
-      max: null,
-    },
-  ];
+export function obtenerPresupuestoMinimoRecomendado(
+  propiedades: Propiedad[]
+): number {
+  return obtenerPrecioMinimoDisponible(propiedades) + GASTOS_ESCRITURACION_MINIMOS;
 }
 
 export function formatearPrecioMXN(precio: number | "POR_CONFIRMAR"): string {

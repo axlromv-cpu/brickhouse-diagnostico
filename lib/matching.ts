@@ -1,3 +1,4 @@
+import { GASTOS_ESCRITURACION_MINIMOS } from "@/lib/finanzas";
 import {
   esPropiedadDisponible,
   normalizarNombreZonaDisplay,
@@ -21,7 +22,6 @@ function parseNumericTokens(value: string): number[] {
 
 /**
  * Mapa real de cercanía geográfica en Guadalajara / ZMG (claves normalizadas sin acentos).
- * Solo se usa como respaldo si en las zonas exactas elegidas por el cliente hay menos de 3 propiedades.
  */
 const ZONAS_CERCANAS_GDL: Record<string, string[]> = {
   americana: [
@@ -40,26 +40,14 @@ const ZONAS_CERCANAS_GDL: Record<string, string[]> = {
   ],
   moderna: ["americana", "lafayette", "centro, guadalajara", "plaza del sol"],
   "ciudad granja": [
-    "vallarta / galerias",
     "ciudad judicial",
     "plaza del sol",
     "andares",
     "virreyes",
-  ],
-  "vallarta / galerias": [
-    "ciudad granja",
-    "ciudad judicial",
-    "plaza del sol",
-    "andares",
     "providencia",
   ],
-  "ciudad judicial": ["ciudad granja", "vallarta / galerias", "plaza del sol"],
-  "plaza del sol": [
-    "ciudad granja",
-    "vallarta / galerias",
-    "moderna",
-    "americana",
-  ],
+  "ciudad judicial": ["ciudad granja", "plaza del sol"],
+  "plaza del sol": ["ciudad granja", "moderna", "americana"],
   providencia: [
     "colomos providencia",
     "americana",
@@ -126,15 +114,19 @@ const ZONAS_CERCANAS_GDL: Record<string, string[]> = {
   valdepenas: ["jardines del country", "arena guadalajara", "andares"],
 };
 
-function matchesZonaExacta(propZona: string, selectedZonas: string[]): boolean {
+export function matchesZonaExacta(
+  propZona: string,
+  selectedZonas: string[]
+): boolean {
   const propCanonical = stripAccents(normalizarNombreZonaDisplay(propZona));
   const propRaw = stripAccents(propZona);
 
   return selectedZonas.some((selected) => {
     const target = stripAccents(selected);
     if (propCanonical === target) return true;
-    // Evitar falsos positivos genéricos con "guadalajara" o "zapopan"
-    const cleanTarget = target.replace(/,\s*(guadalajara|zapopan|tonala)$/g, "").trim();
+    const cleanTarget = target
+      .replace(/,\s*(guadalajara|zapopan|tonala)$/g, "")
+      .trim();
     if (cleanTarget.length >= 4 && propCanonical === cleanTarget) return true;
     if (cleanTarget.length >= 5 && propRaw.includes(cleanTarget)) return true;
     return false;
@@ -153,38 +145,114 @@ function matchesZonaCercana(propZona: string, selectedZonas: string[]): boolean 
 
 type BudgetMatchLevel = "exact" | "near" | "far";
 
-function evaluarPresupuesto(
+/**
+ * Evalúa el precio del desarrollo contra el presupuesto total capturado por el cliente,
+ * reservando $200,000 MXN para gastos de escrituración y avalúo.
+ */
+function evaluarPresupuestoReal(
   precio: number | null,
-  min: number,
-  max: number | null
-): { level: BudgetMatchLevel; distanceRatio: number } {
-  if (precio === null) return { level: "far", distanceRatio: 1 };
+  presupuestoTotal: number
+): { level: BudgetMatchLevel; distanceRatio: number; fitsWithClosingCosts: boolean } {
+  if (precio === null || presupuestoTotal <= 0) {
+    return { level: "far", distanceRatio: 1, fitsWithClosingCosts: false };
+  }
 
-  // Si el precio es ligeramente menor al piso del rango (hasta -8%, ej. $3.19M en rango $3.2M-$4.5M),
-  // sigue siendo 100% alcanzable y cuenta como dentro del presupuesto.
-  const exact =
-    precio >= min * 0.92 && (max === null ? true : precio <= max * 1.02);
-  if (exact) return { level: "exact", distanceRatio: 0 };
+  const valorInmuebleObjetivo = Math.max(
+    0,
+    presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
+  );
 
-  // Tolerancia ±20% para no descartar excelentes opciones en la zona elegida
-  const tolMin = min * 0.78;
-  const tolMax = max === null ? null : max * 1.2;
-  const near = precio >= tolMin && (tolMax === null ? true : precio <= tolMax);
+  // Cabe cómodamente incluyendo $200,000 de gastos y no es desproporcionadamente bajo respecto al segmento buscado
+  const fitsWithClosingCosts = precio <= valorInmuebleObjetivo * 1.02;
+  const segmentoCoherente = precio >= valorInmuebleObjetivo * 0.52;
 
-  const reference = max !== null && precio > max ? max : min;
+  if (fitsWithClosingCosts && segmentoCoherente) {
+    return { level: "exact", distanceRatio: 0, fitsWithClosingCosts: true };
+  }
+
+  // Opciones que sí caben en presupuesto aunque sean de segmento más económico
+  if (fitsWithClosingCosts) {
+    return {
+      level: "near",
+      distanceRatio:
+        valorInmuebleObjetivo > 0
+          ? (valorInmuebleObjetivo - precio) / valorInmuebleObjetivo
+          : 0.4,
+      fitsWithClosingCosts: true,
+    };
+  }
+
+  // Ligeramente arriba del presupuesto descontando gastos (hasta +12% sobre valor objetivo)
+  if (precio <= valorInmuebleObjetivo * 1.12) {
+    return {
+      level: "near",
+      distanceRatio:
+        valorInmuebleObjetivo > 0
+          ? (precio - valorInmuebleObjetivo) / valorInmuebleObjetivo
+          : 0.1,
+      fitsWithClosingCosts: false,
+    };
+  }
+
   const distanceRatio =
-    reference > 0 ? Math.abs(precio - reference) / reference : 1;
+    valorInmuebleObjetivo > 0
+      ? Math.abs(precio - valorInmuebleObjetivo) / valorInmuebleObjetivo
+      : 1;
 
-  return { level: near ? "near" : "far", distanceRatio };
+  return { level: "far", distanceRatio, fitsWithClosingCosts: false };
+}
+
+export function contarOpcionesViablesPorPresupuesto(
+  inventario: Propiedad[],
+  presupuestoTotal: number,
+  zonas?: string[]
+): { totalViables: number; enZonasElegidas: number; nombresEjemplo: string[] } {
+  const disponibles = inventario.filter(esPropiedadDisponible);
+  const valorMaxInmueble = Math.max(
+    0,
+    presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
+  );
+
+  const viables = disponibles.filter(
+    (p) =>
+      typeof p.precio_desde === "number" &&
+      p.precio_desde <= valorMaxInmueble * 1.08
+  );
+
+  const abiertoZonas =
+    !zonas ||
+    zonas.length === 0 ||
+    zonas.includes("Abierto a recomendaciones");
+
+  const enZona = abiertoZonas
+    ? viables
+    : viables.filter((p) => matchesZonaExacta(p.zona, zonas));
+
+  const muestra = (enZona.length > 0 ? enZona : viables)
+    .sort((a, b) => {
+      if (a.prioridad_comercial !== b.prioridad_comercial) {
+        return a.prioridad_comercial === "alta" ? -1 : 1;
+      }
+      return (
+        (typeof a.precio_desde === "number" ? a.precio_desde : Infinity) -
+        (typeof b.precio_desde === "number" ? b.precio_desde : Infinity)
+      );
+    })
+    .slice(0, 3)
+    .map((p) => p.nombre);
+
+  return {
+    totalViables: viables.length,
+    enZonasElegidas: enZona.length,
+    nombresEjemplo: muestra,
+  };
 }
 
 interface EvaluatedProp {
   prop: Propiedad;
-  tier: number; // Menor tier = mayor prioridad estricta (1 es la más alta)
+  tier: number;
   score: number;
   badges: string[];
-  zoneMatch: "exact" | "nearby" | "open" | "none";
-  budgetLevel: BudgetMatchLevel;
 }
 
 function evaluarPropiedad(
@@ -198,7 +266,7 @@ function evaluarPropiedad(
   const precio =
     typeof prop.precio_desde === "number" ? prop.precio_desde : null;
 
-  // 1. ZONA (Prioridad dura cuando el cliente eligió zonas específicas)
+  // 1. ZONA
   let zoneMatch: "exact" | "nearby" | "open" | "none" = "open";
   if (!abiertoZonas) {
     if (matchesZonaExacta(prop.zona, respuestas.zonas)) {
@@ -216,19 +284,19 @@ function evaluarPropiedad(
     score += 20;
   }
 
-  // 2. PRESUPUESTO
-  const budgetEval = evaluarPresupuesto(
-    precio,
-    respuestas.presupuestoMin,
-    respuestas.presupuestoMax
-  );
+  // 2. PRESUPUESTO REAL (descontando $200,000 de gastos de escrituración)
+  const budgetEval = evaluarPresupuestoReal(precio, respuestas.presupuestoTotal);
 
   if (budgetEval.level === "exact") {
-    score += 35;
-    badges.push("✓ Dentro de tu presupuesto");
+    score += 36;
+    badges.push("✓ Cabe en tu presupuesto (+ gastos)");
   } else if (budgetEval.level === "near") {
-    score += 22;
-    badges.push("✓ Cerca de tu presupuesto");
+    score += 24;
+    badges.push(
+      budgetEval.fitsWithClosingCosts
+        ? "✓ Por debajo de tu presupuesto"
+        : "✓ Cerca de tu presupuesto"
+    );
   } else {
     score += Math.max(0, Math.round(10 - budgetEval.distanceRatio * 15));
   }
@@ -269,7 +337,6 @@ function evaluarPropiedad(
       badges.push("✓ 3 recámaras");
     }
   } else {
-    // POR_CONFIRMAR: neutro moderado para no penalizar injustamente opciones en zona exacta
     score += 4;
   }
 
@@ -373,9 +440,7 @@ function evaluarPropiedad(
     score += 3;
   }
 
-  // 7. PRIORIDAD COMERCIAL BRICKHOUSE (Desarrollos de Casillas, Kotica y Regina Central)
-  // Se aplica dentro del mismo nivel de coincidencia (Tier) para priorizar el portafolio principal
-  // sin romper nunca la pertinencia de zona ni presupuesto.
+  // 7. PRIORIDAD COMERCIAL BRICKHOUSE (Casillas, Kotica y Regina Central)
   if (prop.prioridad_comercial === "alta") {
     score += 18;
   }
@@ -391,7 +456,7 @@ function evaluarPropiedad(
     badges.push(`✓ ${prop.modalidad}`);
   }
 
-  // 7. CÁLCULO DE TIER ESTRICTO (garantiza que jamás salgan zonas ajenas si existen opciones en zona elegida)
+  // 8. CÁLCULO DE TIER ESTRICTO
   let tier = 6;
   const priorizaPresupuesto =
     respuestas.noNegociable === "Presupuesto y pagos cómodos";
@@ -406,7 +471,6 @@ function evaluarPropiedad(
     } else if (zoneMatch === "exact" && budgetEval.level === "near") {
       tier = 2;
     } else if (zoneMatch === "exact") {
-      // Zona exacta aunque el precio sea más alto/bajo: sigue ganando sobre zonas ajenas
       tier = priorizaPresupuesto ? 4 : 3;
     } else if (zoneMatch === "nearby" && budgetEval.level === "exact") {
       tier = priorizaPresupuesto ? 3 : 4;
@@ -415,7 +479,6 @@ function evaluarPropiedad(
     } else if (zoneMatch === "nearby") {
       tier = 6;
     } else {
-      // Zona totalmente ajena a la búsqueda: último recurso absoluto
       tier = budgetEval.level === "exact" ? 7 : 8;
     }
   }
@@ -425,19 +488,17 @@ function evaluarPropiedad(
     tier,
     score,
     badges: badges.slice(0, 4),
-    zoneMatch,
-    budgetLevel: budgetEval.level,
   };
 }
 
 /**
- * Paso A (Determinista con prioridad estricta de Zona y Presupuesto):
- * Selecciona siempre las mejores 3 propiedades reales del inventario sin mezclar zonas ajenas
- * cuando existen opciones reales en las zonas elegidas (o colindantes reales en GDL).
+ * Devuelve un pool acotado de las mejores candidatas reales (por defecto 6) para que Gemini
+ * lea todo el diagnóstico completo del cliente y elija las 3 mejores + designe la #1 Más Recomendable.
  */
-export function seleccionarMejoresPropiedades(
+export function seleccionarCandidatasParaIA(
   inventario: Propiedad[],
-  respuestas: RespuestasDNC
+  respuestas: RespuestasDNC,
+  limite = 6
 ): PropiedadMatch[] {
   const candidatas = inventario.filter(esPropiedadDisponible);
   const universo = candidatas.length > 0 ? candidatas : inventario;
@@ -460,12 +521,11 @@ export function seleccionarMejoresPropiedades(
     return priceA - priceB;
   });
 
-  const selected = evaluated.slice(0, 3);
+  const selected = evaluated.slice(0, limite);
+  const maxReference = abiertoZonas ? 114 : 144;
 
-  const maxReference = abiertoZonas ? 112 : 142;
   return selected.map((item) => {
     const rawPct = Math.round((item.score / maxReference) * 100);
-    // Ajustar coherencia visual del porcentaje según el tier real (rangos no traslapados: #1 >= #2 >= #3)
     const tierBounds: [number, number] =
       item.tier === 1
         ? [88, 99]
@@ -483,4 +543,11 @@ export function seleccionarMejoresPropiedades(
       matchBadges: item.badges,
     };
   });
+}
+
+export function seleccionarMejoresPropiedades(
+  inventario: Propiedad[],
+  respuestas: RespuestasDNC
+): PropiedadMatch[] {
+  return seleccionarCandidatasParaIA(inventario, respuestas, 3);
 }

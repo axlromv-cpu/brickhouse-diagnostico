@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Car,
   CheckCircle2,
+  Crown,
   FileText,
   MapPin,
   Sparkles,
@@ -48,8 +49,15 @@ export default function PropertyCard({
   rank,
   respuestas,
 }: PropertyCardProps) {
-  const { propiedad, matchScore, matchBadges, por_que_encaja, beneficios_clave } =
-    item;
+  const {
+    propiedad,
+    matchScore,
+    matchBadges,
+    es_mejor_opcion,
+    razon_mejor_opcion,
+    por_que_encaja,
+    beneficios_clave,
+  } = item;
 
   const hasCustomImage =
     Boolean(propiedad.imagen_url) &&
@@ -106,7 +114,27 @@ export default function PropertyCard({
   };
 
   return (
-    <article className="overflow-hidden rounded-3xl border border-slate-800/90 bg-slate-900/75 shadow-card backdrop-blur-md transition-colors hover:border-amber-500/35">
+    <article
+      id={`prop-${propiedad.id}`}
+      className={`overflow-hidden rounded-3xl backdrop-blur-md transition-colors ${
+        es_mejor_opcion
+          ? "border-2 border-amber-400/80 bg-slate-900/90 shadow-glow"
+          : "border border-slate-800/90 bg-slate-900/75 shadow-card hover:border-amber-500/35"
+      }`}
+    >
+      {/* Top Spotlight Banner for Best Option */}
+      {es_mejor_opcion ? (
+        <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 px-5 py-2.5 text-slate-950">
+          <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em]">
+            <Crown className="h-4 w-4 shrink-0" />
+            La Mejor Opción · Más Recomendable para Ti
+          </span>
+          <span className="hidden rounded-full bg-slate-950/15 px-2.5 py-0.5 text-[11px] font-bold sm:inline-block">
+            Elección Principal IA
+          </span>
+        </div>
+      ) : null}
+
       {/* Top Image with Overlaid Badges */}
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-950">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -115,13 +143,11 @@ export default function PropertyCard({
           alt={`${propiedad.nombre} en ${propiedad.zona}`}
           onError={() => setImageError(true)}
           className="h-full w-full object-cover"
-          loading={rank === 1 ? "eager" : "lazy"}
+          loading={es_mejor_opcion || rank === 1 ? "eager" : "lazy"}
         />
 
-        {/* Subtle gradient vignette */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/25 to-slate-950/50" />
 
-        {/* Top row: Modalidad & Match Score */}
         <div className="absolute inset-x-4 top-4 flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -147,10 +173,17 @@ export default function PropertyCard({
           </span>
         </div>
 
-        {/* Bottom image overlay: rank & placeholder note */}
         <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2">
-          <span className="rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-widest text-amber-300 backdrop-blur-sm">
-            Opción #{rank} Recomendada
+          <span
+            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold uppercase tracking-widest backdrop-blur-sm ${
+              es_mejor_opcion
+                ? "bg-amber-400 text-slate-950"
+                : "bg-slate-950/80 text-slate-200"
+            }`}
+          >
+            {es_mejor_opcion
+              ? "★ Recomendación Principal"
+              : `Alternativa Compatible #${rank}`}
           </span>
           {showPlaceholder ? (
             <span className="rounded-lg bg-slate-950/80 px-2.5 py-1 text-[11px] text-slate-300 backdrop-blur-sm">
@@ -184,6 +217,19 @@ export default function PropertyCard({
           </div>
         </div>
 
+        {/* Dedicated "Why it's the #1 Best Option" Box */}
+        {es_mejor_opcion && razon_mejor_opcion ? (
+          <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent p-4">
+            <div className="mb-1 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.14em] text-amber-300">
+              <Crown className="h-3.5 w-3.5 text-amber-400" />
+              Por qué es nuestra mejor recomendación para ti
+            </div>
+            <p className="text-xs leading-relaxed text-amber-50 sm:text-sm">
+              {razon_mejor_opcion}
+            </p>
+          </div>
+        ) : null}
+
         {/* Match Badges */}
         {matchBadges.length > 0 ? (
           <div className="flex flex-wrap gap-2">
@@ -198,7 +244,7 @@ export default function PropertyCard({
           </div>
         ) : null}
 
-        {/* Specs Row: Recámaras & Estacionamientos */}
+        {/* Specs Row */}
         <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-400">
@@ -253,7 +299,7 @@ export default function PropertyCard({
           </div>
         ) : null}
 
-        {/* Ventajas Comerciales Highlight Box */}
+        {/* Ventajas Comerciales */}
         {showVentajas ? (
           <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-transparent p-4">
             <div className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-amber-300">
@@ -269,7 +315,7 @@ export default function PropertyCard({
         {/* Gemini Personalized Analysis */}
         <div className="space-y-3 rounded-2xl border border-slate-800/90 bg-slate-950/70 p-4 sm:p-5">
           <h4 className="text-xs font-bold uppercase tracking-[0.16em] text-amber-400">
-            Por qué encaja con tu diagnóstico
+            Análisis personalizado para tu perfil
           </h4>
           <p className="text-sm leading-relaxed text-slate-200">
             {por_que_encaja}

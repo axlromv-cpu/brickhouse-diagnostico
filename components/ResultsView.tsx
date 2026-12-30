@@ -2,7 +2,11 @@
 
 import { motion } from "framer-motion";
 import {
+  AlertTriangle,
+  ArrowDownUp,
+  Calculator,
   Compass,
+  Crown,
   Landmark,
   MailCheck,
   RotateCcw,
@@ -12,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import PropertyCard from "@/components/PropertyCard";
+import { formatearPrecioMXN } from "@/lib/inventario";
 import { trackLead } from "@/lib/pixel";
 import type { DiagnosticoResponse, RespuestasDNC } from "@/lib/types";
 
@@ -34,17 +39,26 @@ export default function ResultsView({
       trackLead({
         content_name: `Diagnostico Brickhouse - ${respuestas.objetivo}`,
         currency: "MXN",
-        value: respuestas.presupuestoMin > 0 ? respuestas.presupuestoMin : undefined,
+        value:
+          respuestas.presupuestoTotal > 0
+            ? respuestas.presupuestoTotal
+            : undefined,
       });
     }
-  }, [respuestas.objetivo, respuestas.presupuestoMin]);
+  }, [respuestas.objetivo, respuestas.presupuestoTotal]);
 
   const zonasTexto =
     respuestas.zonas.length > 0
       ? respuestas.zonas.join(", ")
       : "Abierto a recomendaciones";
 
-  const { analisis_necesidades } = diagnostico;
+  const {
+    analisis_necesidades,
+    estimacion_financiera: fin,
+    mejor_opcion,
+    otras_opciones,
+    recomendaciones,
+  } = diagnostico;
 
   return (
     <section className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12">
@@ -64,7 +78,7 @@ export default function ResultsView({
             {diagnostico.email_status === "sent" ? (
               <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-200">
                 <MailCheck className="h-3.5 w-3.5 text-amber-400" />
-                Enviamos copia con tus 3 propuestas a {respuestas.correo}
+                Enviamos copia con tus propuestas a {respuestas.correo}
               </div>
             ) : null}
           </div>
@@ -83,7 +97,7 @@ export default function ResultsView({
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-amber-400">
                 <Sparkles className="h-4 w-4" />
-                Análisis Patrimonial Personalizado
+                Diagnóstico Patrimonial y Financiero
               </span>
               <button
                 type="button"
@@ -134,6 +148,96 @@ export default function ResultsView({
               </div>
             ) : null}
 
+            {/* Real Budget & Income Estimation Box */}
+            {fin ? (
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+                    <Calculator className="h-4 w-4 text-amber-400" />
+                    Radiografía Financiera de tu Presupuesto
+                  </span>
+                  <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[11px] text-slate-300">
+                    {fin.formaPago}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      Presupuesto total
+                    </span>
+                    <strong className="text-base font-extrabold text-white">
+                      {formatearPrecioMXN(fin.presupuestoTotal)}
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      Reserva gastos escrituración
+                    </span>
+                    <strong className="text-base font-extrabold text-amber-300">
+                      {formatearPrecioMXN(fin.gastosEstimados)}
+                    </strong>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      Neto sugerido inmueble
+                    </span>
+                    <strong className="text-base font-extrabold text-emerald-300">
+                      {formatearPrecioMXN(fin.valorMaximoInmueble)}
+                    </strong>
+                  </div>
+                </div>
+
+                {fin.requiereCredito ? (
+                  <>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-xl border border-amber-500/25 bg-slate-950/90 p-3 space-y-0.5">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                          Crédito por {formatearPrecioMXN(fin.montoCreditoTotal)}
+                        </span>
+                        <span className="block text-xs text-slate-300">
+                          Ingreso mensual neto est.:{" "}
+                          <strong className="text-emerald-300">
+                            {formatearPrecioMXN(fin.ingresoMensualCreditoTotal)}
+                            /mes
+                          </strong>
+                        </span>
+                        <span className="block text-[11px] text-slate-400">
+                          Mensualidad aprox.:{" "}
+                          {formatearPrecioMXN(fin.mensualidadCreditoTotal)}/mes
+                        </span>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3 space-y-0.5">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Con 15% enganche (crédito{" "}
+                          {formatearPrecioMXN(fin.montoCreditoConEnganche)})
+                        </span>
+                        <span className="block text-xs text-slate-300">
+                          Ingreso mensual neto est.:{" "}
+                          <strong className="text-amber-300">
+                            {formatearPrecioMXN(fin.ingresoMensualConEnganche)}
+                            /mes
+                          </strong>
+                        </span>
+                        <span className="block text-[11px] text-slate-400">
+                          Mensualidad aprox.:{" "}
+                          {formatearPrecioMXN(fin.mensualidadConEnganche)}/mes
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-100">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                      <span>
+                        <strong>Importante:</strong> {fin.notaCargaCrediticia}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+
             {/* Compact DNC Summary Pills */}
             <div className="flex flex-wrap gap-2 border-t border-slate-800/80 pt-3 text-[11px] text-slate-300">
               <span className="rounded-full bg-slate-900 px-2.5 py-1 border border-slate-800">
@@ -143,12 +247,6 @@ export default function ResultsView({
                 No negociable:{" "}
                 <strong className="text-amber-300">
                   {respuestas.noNegociable}
-                </strong>
-              </span>
-              <span className="rounded-full bg-slate-900 px-2.5 py-1 border border-slate-800">
-                Presupuesto:{" "}
-                <strong className="text-amber-300">
-                  {respuestas.presupuestoLabel}
                 </strong>
               </span>
               <span className="rounded-full bg-slate-900 px-2.5 py-1 border border-slate-800">
@@ -162,43 +260,114 @@ export default function ResultsView({
           </div>
         </div>
 
-        {/* Recommended Properties List */}
-        <div className="space-y-4">
-          <div className="flex items-end justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-white sm:text-xl">
-                Tus {diagnostico.recomendaciones.length} mejores soluciones reales
-              </h2>
-              <p className="text-xs text-slate-400 sm:text-sm">
-                Puedes agendar cita o solicitar el brochure oficial directo por
-                WhatsApp en los desarrollos que cuenten con ficha descargable.
-              </p>
-            </div>
+        {/* Quick Comparative Price Strip (Ordered Lowest -> Highest Price) */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-200">
+              <ArrowDownUp className="h-3.5 w-3.5 text-amber-400" />
+              Comparativa rápida (de menor a mayor precio)
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Toca para ir a la ficha
+            </span>
           </div>
-
-          <div className="space-y-6">
-            {diagnostico.recomendaciones.map((item, idx) => (
-              <motion.div
-                key={item.propiedad.id}
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: idx * 0.1 }}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {recomendaciones.map((item) => (
+              <a
+                key={`strip-${item.propiedad.id}`}
+                href={`#prop-${item.propiedad.id}`}
+                className={`flex flex-col justify-between rounded-xl border p-3 transition-all hover:border-amber-400/60 ${
+                  item.es_mejor_opcion
+                    ? "border-amber-400/70 bg-amber-500/10"
+                    : "border-slate-800 bg-slate-950/70"
+                }`}
               >
-                <PropertyCard
-                  item={item}
-                  rank={idx + 1}
-                  respuestas={respuestas}
-                />
-              </motion.div>
+                <div className="space-y-1">
+                  {item.es_mejor_opcion ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase text-slate-950">
+                      <Crown className="h-3 w-3" />
+                      Mejor opción
+                    </span>
+                  ) : (
+                    <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Alternativa
+                    </span>
+                  )}
+                  <span className="block truncate text-sm font-bold text-white">
+                    {item.propiedad.nombre}
+                  </span>
+                </div>
+                <span className="mt-2 block text-sm font-extrabold text-amber-400">
+                  {formatearPrecioMXN(item.propiedad.precio_desde)}
+                </span>
+              </a>
             ))}
           </div>
         </div>
 
+        {/* #1 SPOTLIGHT: LA MEJOR OPCIÓN RECOMENDADA */}
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.16em] text-amber-400">
+              <Crown className="h-4 w-4" />
+              Recomendación Principal
+            </div>
+            <h2 className="text-lg font-bold text-white sm:text-xl">
+              Tu Mejor Opción según todo tu diagnóstico
+            </h2>
+          </div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+          >
+            <PropertyCard
+              item={mejor_opcion}
+              rank={1}
+              respuestas={respuestas}
+            />
+          </motion.div>
+        </div>
+
+        {/* COMPLEMENTARY OPTIONS (ORDERED LOWEST TO HIGHEST PRICE) */}
+        {otras_opciones.length > 0 ? (
+          <div className="space-y-4 pt-2">
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold text-white sm:text-xl">
+                Otras opciones compatibles (de menor a mayor precio)
+              </h2>
+              <p className="text-xs text-slate-400 sm:text-sm">
+                También se adaptan a tu perfil financiero y zona; ordenadas del
+                precio más accesible al más alto para que compares con claridad.
+              </p>
+            </div>
+
+            <div className="space-y-6">
+              {otras_opciones.map((item, idx) => (
+                <motion.div
+                  key={item.propiedad.id}
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, delay: (idx + 1) * 0.1 }}
+                >
+                  <PropertyCard
+                    item={item}
+                    rank={idx + 2}
+                    respuestas={respuestas}
+                  />
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {/* Footer note & restart */}
         <div className="rounded-2xl border border-slate-800/80 bg-slate-900/40 p-5 text-center space-y-3">
           <p className="text-xs leading-relaxed text-slate-400">
-            Precios, disponibilidad y promociones sujetos a validación directa
-            en sala de ventas o cita con tu asesor patrimonial Brickhouse.
+            Precios, disponibilidad, simulaciones hipotecarias y promociones
+            sujetos a validación directa en cita con tu asesor patrimonial
+            Brickhouse.
           </p>
           <button
             type="button"

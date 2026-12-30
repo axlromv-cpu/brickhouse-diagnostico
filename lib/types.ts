@@ -19,14 +19,6 @@ export interface Propiedad {
   prioridad_comercial: "alta" | "normal";
 }
 
-export interface RangoPresupuesto {
-  id: string;
-  label: string;
-  sublabel: string;
-  min: number;
-  max: number | null;
-}
-
 export type ObjetivoPatrimonial =
   | "Dejar de rentar y tener hogar propio"
   | "Generar patrimonio familiar a largo plazo"
@@ -45,6 +37,28 @@ export type RetoPrincipal =
   | "Evitar riesgos y comprar con respaldo real"
   | "Encontrar alta rentabilidad y demanda comprobada";
 
+export type FormaPago =
+  | "Recurso propio"
+  | "Esquema mixto (recurso propio y crédito)"
+  | "Crédito hipotecario ya preaprobado"
+  | "Crédito hipotecario por estimación";
+
+export interface EstimacionFinanciera {
+  presupuestoTotal: number;
+  gastosEstimados: number;
+  valorMaximoInmueble: number;
+  formaPago: FormaPago;
+  requiereCredito: boolean;
+  montoCreditoTotal: number;
+  mensualidadCreditoTotal: number;
+  ingresoMensualCreditoTotal: number;
+  engancheSugerido15: number;
+  montoCreditoConEnganche: number;
+  mensualidadConEnganche: number;
+  ingresoMensualConEnganche: number;
+  notaCargaCrediticia: string;
+}
+
 export interface RespuestasDNC {
   objetivo: ObjetivoPatrimonial;
   noNegociable: NoNegociableDNC;
@@ -59,17 +73,11 @@ export interface RespuestasDNC {
     | "En 3 a 6 meses"
     | "Solo estoy explorando el mercado";
   zonas: string[];
-  presupuestoId: string;
+  presupuestoTotal: number;
   presupuestoLabel: string;
-  presupuestoMin: number;
-  presupuestoMax: number | null;
+  formaPago: FormaPago;
   recamaras: "1 recámara" | "2 recámaras" | "3 o más recámaras" | "Indistinto";
   estacionamientos: "1 cajón" | "2 o más cajones" | "Indistinto";
-  formaPago:
-    | "Recurso propio"
-    | "Crédito hipotecario ya preaprobado"
-    | "Crédito hipotecario - necesito asesoría"
-    | "Esquema mixto (recurso propio y crédito)";
   nombre: string;
   correo: string;
 }
@@ -93,6 +101,8 @@ export interface RecomendacionIA {
 }
 
 export interface PropiedadRecomendada extends PropiedadMatch {
+  es_mejor_opcion: boolean;
+  razon_mejor_opcion?: string;
   por_que_encaja: string;
   beneficios_clave: string[];
 }
@@ -100,6 +110,9 @@ export interface PropiedadRecomendada extends PropiedadMatch {
 export interface DiagnosticoResponse {
   resumen_perfil: string;
   analisis_necesidades: AnalisisNecesidadesIA;
+  estimacion_financiera: EstimacionFinanciera;
+  mejor_opcion: PropiedadRecomendada;
+  otras_opciones: PropiedadRecomendada[];
   recomendaciones: PropiedadRecomendada[];
   total_evaluadas: number;
   fuente_inventario: "google_sheets" | "local_json";
@@ -112,4 +125,6 @@ export interface ConversacionTurnoResponse {
   pregunta: string;
   subtitulo: string;
   ai_powered: boolean;
+  opciones_viables_count?: number;
+  estimacion_financiera?: EstimacionFinanciera;
 }

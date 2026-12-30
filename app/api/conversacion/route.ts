@@ -1,6 +1,21 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import { NextResponse } from "next/server";
-import type { ConversacionTurnoResponse, RespuestasDNC } from "@/lib/types";
+import {
+  calcularEstimacionFinanciera,
+  GASTOS_ESCRITURACION_MINIMOS,
+} from "@/lib/finanzas";
+import {
+  formatearPrecioMXN,
+  getInventario,
+  obtenerPresupuestoMinimoRecomendado,
+} from "@/lib/inventario";
+import { contarOpcionesViablesPorPresupuesto } from "@/lib/matching";
+import type {
+  ConversacionTurnoResponse,
+  EstimacionFinanciera,
+  FormaPago,
+  RespuestasDNC,
+} from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -25,37 +40,37 @@ const STEP_META: Record<
     objetivoPregunta:
       "Descubrir qué factor NO está dispuesto a sacrificar: Ubicación, Espacio, Confort/Amenidades o Presupuesto.",
     fallbackReaccion: (ultima) =>
-      `Excelente claridad: enfocarnos en "${ultima.toLowerCase()}" cambia por completo qué desarrollos tienen verdadero sentido para ti.`,
+      `Excelente claridad financiera: enfocarnos en "${ultima.toLowerCase()}" define exactamente qué activos tienen sentido para tu capital.`,
     fallbackPregunta: (r) =>
       r.objetivo?.includes("Invertir")
         ? "Cuando evalúas una inversión inmobiliaria y no se puede maximizar todo al 100%, ¿qué factor NO estás dispuesto a sacrificar?"
         : "Si no pudieras maximizar todos los factores al mismo tiempo en tu próximo espacio, ¿cuál NO estarías dispuesto a sacrificar?",
     fallbackSubtitulo: () =>
-      "Este es el pilar del Triángulo de Decisión Brickhouse para filtrar sin errores.",
+      "Este pilar del Triángulo de Decisión Brickhouse nos permite filtrar sin sesgos.",
   },
   3: {
     tema: "Mayor reto o freno actual",
     objetivoPregunta:
-      "Identificar el principal obstáculo o duda que hoy le impide avanzar con confianza.",
+      "Identificar el principal obstáculo o duda financiera/patrimonial que hoy le impide avanzar con seguridad.",
     fallbackReaccion: (ultima) =>
-      `Tomado en cuenta: protegeremos "${ultima.toLowerCase()}" como tu prioridad número uno.`,
+      `Perfecto: blindaremos "${ultima.toLowerCase()}" como tu prioridad número uno en el análisis.`,
     fallbackPregunta: () =>
-      "Siendo totalmente honesto, ¿cuál es hoy tu mayor duda o freno para dar el siguiente paso?",
+      "Siendo totalmente honesto, ¿cuál es hoy tu mayor reto o duda para dar el paso con confianza?",
     fallbackSubtitulo: () =>
-      "Así enfocaremos tu diagnóstico exactamente en destrabar lo que más te importa.",
+      "Así enfocaremos tu diagnóstico financiero exactamente en destrabar ese punto.",
   },
   4: {
     tema: "Modalidad (Preventa vs Entrega Inmediata)",
     objetivoPregunta:
       "Definir si prefiere Preventa (plusvalía/enganche diferido), Entrega Inmediata (habitar o rentar ya) o ambos.",
     fallbackReaccion: (ultima) =>
-      `Es una inquietud súper común ("${ultima.toLowerCase()}") y justo para eso hacemos este diagnóstico con cifras reales.`,
+      `Es una inquietud muy válida ("${ultima.toLowerCase()}") y justo por eso vamos a respaldar cada decisión con números reales.`,
     fallbackPregunta: (r) =>
       r.objetivo?.includes("Dejar de rentar")
-        ? "Para dar ese salto y dejar de rentar, ¿prefieres mudarte ya con entrega inmediata o aprovechar una preventa con enganche diferido?"
-        : "¿Qué esquema se alinea mejor con tu plan: preventa para capturar plusvalía o entrega inmediata para usar/rentar ya?",
+        ? "Para dejar de pagar renta sin presionar tus finanzas, ¿prefieres mudarte ya con entrega inmediata o construir el enganche en preventa?"
+        : "¿Qué esquema encaja mejor con tu flujo de capital: preventa para capturar plusvalía o entrega inmediata para usar/rentar ya?",
     fallbackSubtitulo: () =>
-      "Tenemos desarrollos verificados en ambas modalidades.",
+      "Tenemos desarrollos verificados en ambas modalidades en Guadalajara y Zapopan.",
   },
   5: {
     tema: "Plazo / Urgencia",
@@ -63,14 +78,14 @@ const STEP_META: Record<
       "Saber en qué horizonte temporal planea tomar la decisión (este mes, 1-3 meses, 3-6 meses o explorando).",
     fallbackReaccion: (ultima) =>
       ultima === "Preventa"
-        ? "Muy buena jugada: en preventa puedes elegir mejor ubicación dentro de la torre y diferir el enganche."
+        ? "Buena estrategia financiera: la preventa permite comprar a precio inicial y distribuir el enganche durante la obra."
         : ultima === "Entrega Inmediata"
-          ? "Perfecto: con entrega inmediata puedes recorrer el espacio real y aprovecharlo sin esperas."
-          : "Mantenerte abierto a ambos esquemas nos deja comparar qué te da mayor valor por tu dinero.",
+          ? "Excelente: la entrega inmediata elimina el tiempo de espera y te permite generar flujo o habitar desde el día uno."
+          : "Comparar ambas modalidades nos permitirá ver dónde rinde mejor cada peso de tu inversión.",
     fallbackPregunta: () =>
-      "¿En qué plazo te gustaría tomar esta decisión o dar el primer paso?",
+      "¿En qué plazo planeas ejecutar esta compra o inversión?",
     fallbackSubtitulo: () =>
-      "Nos ayuda a priorizar desarrollos con tiempos de entrega y disponibilidad reales.",
+      "Así alineamos disponibilidad actual y fechas de entrega con tu calendario financiero.",
   },
   6: {
     tema: "Zonas de Guadalajara / ZMG",
@@ -78,73 +93,72 @@ const STEP_META: Record<
       "Elegir una o varias zonas reales de Guadalajara/ZMG o quedar abierto a recomendaciones.",
     fallbackReaccion: (ultima) =>
       ultima === "Este mes"
-        ? "Excelente momento para actuar con foco: priorizaremos opciones con disponibilidad confirmada hoy."
-        : `Perfecto, ese horizonte (${ultima.toLowerCase()}) nos permite comparar opciones con calma y criterio.`,
+        ? "Excelente horizonte para actuar con foco: priorizaremos opciones con inventario confirmado hoy."
+        : `Perfecto, ese plazo (${ultima.toLowerCase()}) nos da margen para elegir la zona con mejor relación precio-plusvalía.`,
     fallbackPregunta: (r) =>
       r.noNegociable === "Ubicación y conectividad"
-        ? "Como la ubicación es tu no negociable, ¿qué zonas de Guadalajara o Zapopan tienes en la mira?"
-        : "¿Qué zonas de Guadalajara / ZMG te llaman más la atención, o prefieres que te recomendemos las más rentables?",
+        ? "Como la ubicación es tu no negociable, ¿qué zonas de Guadalajara o Zapopan quieres priorizar?"
+        : "¿Qué zonas de Guadalajara / ZMG te interesan, o prefieres que te recomendemos las más sólidas para tu presupuesto?",
     fallbackSubtitulo: () =>
       "Puedes seleccionar varias zonas o elegir 'Abierto a recomendaciones'.",
   },
   7: {
-    tema: "Presupuesto de inversión",
+    tema: "Presupuesto total de inversión (en blanco, contemplando $200,000 de gastos)",
     objetivoPregunta:
-      "Confirmar su rango real de presupuesto ajustado al inventario de Brickhouse.",
+      "Pedirle al cliente que escriba la cantidad real que planea invertir en MXN, explicando como experto financiero que debe considerar ~$200,000 MXN adicionales para gastos de escrituración y avalúo.",
     fallbackReaccion: (ultima) =>
       ultima.includes("Abierto")
-        ? "Genial: cruzaremos las zonas con mejor equilibrio entre precio, conectividad y plusvalía."
-        : `Muy buena elección de zona (${ultima}): tenemos desarrollos activos ahí que vale la pena analizar.`,
+        ? "Excelente: cruzaremos las zonas más sólidas y con mejor plusvalía real de Guadalajara y Zapopan."
+        : `Muy buena elección (${ultima}): ahora veamos qué tan potente es tu capital en esa zona.`,
     fallbackPregunta: () =>
-      "Para mostrarte únicamente opciones alcanzables y reales, ¿en qué rango de presupuesto te sientes cómodo?",
+      "¿Cuánto tienes contemplado invertir en total (en MXN), incluyendo gastos de escrituración?",
     fallbackSubtitulo: () =>
-      "Rangos calibrados directamente a los precios vigentes de nuestro inventario.",
+      "Escribe la cantidad real que tienes en mente para evaluar opciones viables de inmediato.",
   },
   8: {
-    tema: "Recámaras",
+    tema: "Forma de adquisición (Recurso propio / Esquema mixto / Crédito preaprobado / Crédito por estimación)",
     objetivoPregunta:
-      "Definir el número de recámaras ideal según si va a vivir ahí o invertir.",
+      "Analizar inmediatamente la viabilidad real del presupuesto capturado contra nuestra base de datos (descontando $200,000 de gastos) y preguntar cómo financiará la compra: recurso propio, esquema mixto, crédito hipotecario ya preaprobado o crédito por estimación para calcular cuánto necesita ganar al mes.",
     fallbackReaccion: (ultima) =>
-      `Con un presupuesto de ${ultima} ya tenemos un filtro muy sólido de opciones reales.`,
-    fallbackPregunta: (r) =>
-      r.objetivo?.includes("rentas")
-        ? "Pensando en máxima ocupación y liquidez de renta, ¿cuántas recámaras prefieres evaluar?"
-        : "Pensando en tu estilo de vida y proyección a futuro, ¿cuántas recámaras necesitas realmente?",
+      `Con ${ultima} (considerando ~$200,000 MXN para gastos de escrituración) ya identifiqué opciones viables reales en nuestra base de datos.`,
+    fallbackPregunta: () =>
+      "¿Cómo planeas cubrir esta inversión? Si es con crédito por estimación, te calculo ahora mismo el ingreso mensual aproximado necesario.",
     fallbackSubtitulo: () =>
-      "Filtraremos solo los desarrollos que ofrecen esa distribución.",
+      "Brickhouse trabaja con recurso propio, crédito bancario/Infonavit o esquema mixto (sin financiamiento directo).",
   },
   9: {
-    tema: "Estacionamiento",
+    tema: "Recámaras + Análisis financiero de ingreso mensual estimado",
     objetivoPregunta:
-      "Confirmar cuántos cajones de estacionamiento requiere.",
-    fallbackReaccion: (ultima) =>
-      `Anotado (${ultima.toLowerCase()}): afinamos aún más las tipologías disponibles.`,
-    fallbackPregunta: () =>
-      "¿Cuántos cajones de estacionamiento necesitas para tu comodidad o la de tus futuros inquilinos?",
+      "Dar feedback financiero experto inmediato sobre su forma de pago (si involucra crédito, mencionar el ingreso mensual aproximado necesario para solventar un crédito por la cantidad capturada y advertir explícitamente que es SIN contar su carga crediticia actual) y preguntar cuántas recámaras necesita.",
+    fallbackReaccion: () =>
+      "Con tu panorama financiero claro, ahora afinemos las características físicas del inmueble.",
+    fallbackPregunta: (r) =>
+      r.objetivo?.includes("rentas")
+        ? "Para maximizar demanda y retorno de renta dentro de tu presupuesto, ¿cuántas recámaras prefieres evaluar?"
+        : "Pensando en tu comodidad y proyección a futuro, ¿cuántas recámaras necesitas realmente?",
     fallbackSubtitulo: () =>
-      "Verificamos la asignación real de cajones de cada desarrollo.",
+      "Cruzaremos tus criterios financieros con las tipologías reales disponibles.",
   },
   10: {
-    tema: "Forma de pago / Precalificación financiera",
-    objetivoPregunta:
-      "Conocer si comprará con recurso propio (contado), crédito hipotecario preaprobado, crédito con asesoría o esquema mixto (recurso propio y crédito). Brickhouse NO ofrece financiamiento directo.",
-    fallbackReaccion: () =>
-      "Ya casi terminamos tu radiografía patrimonial; solo nos falta alinear la parte financiera.",
+    tema: "Estacionamiento",
+    objetivoPregunta: "Confirmar cuántos cajones de estacionamiento requiere.",
+    fallbackReaccion: (ultima) =>
+      `Perfecto (${ultima.toLowerCase()}): seguimos acotando hacia la propiedad más rentable y viable para ti.`,
     fallbackPregunta: () =>
-      "¿Cómo planeas estructurar la compra para recomendarte esquemas de pago compatibles?",
+      "¿Cuántos cajones de estacionamiento necesitas para tu uso o para facilitar la renta futura?",
     fallbackSubtitulo: () =>
-      "Te indicaremos si conviene recurso propio, crédito bancario/Infonavit o un esquema mixto.",
+      "Verificamos la asignación real de cajones en cada desarrollo.",
   },
   11: {
     tema: "Validación de datos: nombre completo y correo electrónico",
     objetivoPregunta:
-      "Pedir su nombre completo y correo electrónico indispensable para enviarle de inmediato su diagnóstico personalizado con sus 3 propuestas.",
-    fallbackReaccion: (ultima) =>
-      `Perfecto: consideraré "${ultima.toLowerCase()}" en tu estrategia financiera y en tus 3 propiedades seleccionadas.`,
+      "Pedir su nombre completo y correo electrónico indispensable para leer todo su diagnóstico, destacar su Mejor Opción y enviarle las propuestas al instante.",
+    fallbackReaccion: () =>
+      "¡Excelente! Ya tengo todo tu diagnóstico financiero y patrimonial completo para evaluar el inventario real.",
     fallbackPregunta: () =>
-      "¡Listo! Para enviarte de inmediato tu Diagnóstico Brickhouse con las 3 propuestas, compárteme tu nombre completo y tu correo.",
+      "Para presentarte tu Mejor Opción recomendada y enviarte el diagnóstico completo a tu correo, compárteme tu nombre completo y correo electrónico.",
     fallbackSubtitulo: () =>
-      "Verás el resultado aquí mismo y recibirás una copia completa en tu correo al instante.",
+      "Recibirás tus propuestas ordenadas de menor a mayor precio con análisis financiero incluido.",
   },
 };
 
@@ -164,11 +178,93 @@ export async function POST(request: Request) {
     const ultima = String(body.ultimaRespuesta ?? "").trim();
     const respuestas = body.respuestas ?? {};
 
+    let opcionesViablesCount: number | undefined;
+    let contextoExtraFinanciero = "";
+    let estimacionFinanciera: EstimacionFinanciera | undefined;
+
+    // Paso 8: El cliente ACABA de capturar su presupuesto en blanco -> análisis real contra inventario
+    if (step === 8 && typeof respuestas.presupuestoTotal === "number" && respuestas.presupuestoTotal > 0) {
+      const { propiedades } = await getInventario();
+      const presupuestoMin = obtenerPresupuestoMinimoRecomendado(propiedades);
+      const viabilidad = contarOpcionesViablesPorPresupuesto(
+        propiedades,
+        respuestas.presupuestoTotal,
+        respuestas.zonas
+      );
+      opcionesViablesCount = viabilidad.totalViables;
+      const valorInmuebleNeto = Math.max(
+        0,
+        respuestas.presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
+      );
+      contextoExtraFinanciero = `
+ANÁLISIS REAL DEL PRESUPUESTO CONTRA BASE DE DATOS BRICKHOUSE:
+- Presupuesto total capturado por el cliente: ${formatearPrecioMXN(respuestas.presupuestoTotal)}
+- Gastos de escrituración y avalúo reservados: ${formatearPrecioMXN(GASTOS_ESCRITURACION_MINIMOS)}
+- Presupuesto neto disponible para valor del inmueble: ${formatearPrecioMXN(valorInmuebleNeto)}
+- Presupuesto mínimo del inventario (con gastos): ${formatearPrecioMXN(presupuestoMin)}
+- Desarrollos viables totales en base de datos para ese presupuesto: ${viabilidad.totalViables}
+- Desarrollos viables dentro de sus zonas elegidas: ${viabilidad.enZonasElegidas}
+- Ejemplos viables (NO reveles nombres todavía, solo habla de viabilidad real): ${viabilidad.nombresEjemplo.length} opciones sólidas detectadas.
+INSTRUCCIÓN PARA ESTE TURNO: Reacciona como experto financiero confirmando cuántas opciones viables reales hay en nuestra base de datos contemplando ~$200,000 MXN de gastos de escrituración, y pregunta enseguida cómo planea adquirirlo (recurso propio, esquema mixto, crédito hipotecario preaprobado o por estimación).`;
+    }
+
+    // Paso 9: El cliente ACABA de elegir forma de pago -> calcular ingreso mensual requerido
+    if (
+      step === 9 &&
+      typeof respuestas.presupuestoTotal === "number" &&
+      respuestas.presupuestoTotal > 0 &&
+      respuestas.formaPago
+    ) {
+      estimacionFinanciera = calcularEstimacionFinanciera(
+        respuestas.presupuestoTotal,
+        respuestas.formaPago as FormaPago
+      );
+
+      if (estimacionFinanciera.requiereCredito) {
+        contextoExtraFinanciero = `
+ESTIMACIÓN FINANCIERA CALCULADA PARA ESTE CLIENTE:
+- Presupuesto capturado: ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)}
+- Forma de pago elegida: ${estimacionFinanciera.formaPago}
+- Si solicita un crédito por el monto capturado (${formatearPrecioMXN(estimacionFinanciera.montoCreditoTotal)}): mensualidad aproximada de ${formatearPrecioMXN(estimacionFinanciera.mensualidadCreditoTotal)}/mes, por lo que necesitaría comprobar ingresos mensuales netos aproximados de ${formatearPrecioMXN(estimacionFinanciera.ingresoMensualCreditoTotal)}/mes (regla bancaria 3:1 en México).
+- Dando 15% de enganche sobre el inmueble (crédito de ${formatearPrecioMXN(estimacionFinanciera.montoCreditoConEnganche)}): mensualidad aprox. ${formatearPrecioMXN(estimacionFinanciera.mensualidadConEnganche)}/mes e ingreso mensual neto aprox. de ${formatearPrecioMXN(estimacionFinanciera.ingresoMensualConEnganche)}/mes.
+- ADVERTENCIA OBLIGATORIA: Aclara explícitamente que este cálculo es SIN contar su carga crediticia actual (tarjetas, auto, otros préstamos).
+INSTRUCCIÓN PARA ESTE TURNO: En "reaccion" explica de forma breve, clara y experta cuánto necesitaría ganar mes con mes para solventar ese crédito y hazle saber que es SIN contar su carga crediticia actual (el detalle numérico también saldrá en una tarjeta abajo). Luego haz la pregunta de recámaras.`;
+      } else {
+        contextoExtraFinanciero = `
+ESTIMACIÓN FINANCIERA (RECURSO PROPIO / CONTADO):
+- Presupuesto total: ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (reservando ~$200,000 MXN para escrituración, quedan ${formatearPrecioMXN(estimacionFinanciera.valorMaximoInmueble)} netos para el inmueble).
+INSTRUCCIÓN PARA ESTE TURNO: Valida como experto financiero el poder de negociación y descuentos que da comprar con recurso propio contemplando los gastos de escrituración, y pregunta por las recámaras.`;
+      }
+    }
+
+    // Fallback inteligente enriquecido con cifras financieras reales
+    let fallbackReaccion = meta.fallbackReaccion(ultima, respuestas);
+    if (step === 8 && typeof opcionesViablesCount === "number" && respuestas.presupuestoTotal) {
+      const neto = Math.max(
+        0,
+        respuestas.presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
+      );
+      fallbackReaccion =
+        opcionesViablesCount > 0
+          ? `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} (reservando ~$200,000 MXN para gastos de escrituración, es decir ${formatearPrecioMXN(neto)} para el inmueble) tenemos ${opcionesViablesCount} opciones viables en nuestra base de datos.`
+          : `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} evaluaremos las alternativas más cercanas y accesibles de nuestro inventario contemplando gastos de escrituración.`;
+    } else if (step === 9 && estimacionFinanciera) {
+      fallbackReaccion = estimacionFinanciera.requiereCredito
+        ? `Para solventar un crédito por ${formatearPrecioMXN(estimacionFinanciera.montoCreditoTotal)} se estima un ingreso mensual neto cercano a ${formatearPrecioMXN(estimacionFinanciera.ingresoMensualCreditoTotal)}/mes (sin contar tu carga crediticia actual como tarjetas o créditos vigentes).`
+        : `Comprar con recurso propio de ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~$200,000 de escrituración) te da gran poder de negociación y descuentos comerciales.`;
+    }
+
     const fallback: ConversacionTurnoResponse = {
-      reaccion: meta.fallbackReaccion(ultima, respuestas),
+      reaccion: fallbackReaccion,
       pregunta: meta.fallbackPregunta(respuestas),
       subtitulo: meta.fallbackSubtitulo(respuestas),
       ai_powered: false,
+      ...(typeof opcionesViablesCount === "number"
+        ? { opciones_viables_count: opcionesViablesCount }
+        : {}),
+      ...(estimacionFinanciera
+        ? { estimacion_financiera: estimacionFinanciera }
+        : {}),
     };
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -179,29 +275,30 @@ export async function POST(request: Request) {
     try {
       const ai = new GoogleGenAI({ apiKey });
 
-      const prompt = `Eres el Asesor Patrimonial IA de Brickhouse (Guadalajara, México). Estás teniendo una conversación consultiva 1 a 1 con un cliente para diagnosticar sus necesidades reales (metodología DNC: descubrir qué quiere proteger, mejorar o resolver antes de recomendar propiedades).
+      const prompt = `Eres un Experto Financiero Inmobiliario Senior de Brickhouse en Guadalajara, México. Estás conduciendo una consulta 1 a 1 de Detección de Necesidades del Cliente (DNC) para diagnosticar su situación real y viabilidad financiera antes de recomendar propiedades.
 
 RESPUESTAS DEL CLIENTE HASTA ESTE MOMENTO:
 ${JSON.stringify(respuestas, null, 2)}
 
 LO QUE ACABA DE RESPONDER EN ESTE INSTANTE:
 "${ultima}"
+${contextoExtraFinanciero}
 
 SIGUIENTE TEMA QUE DEBES PREGUNTAR AHORA:
 - Tema: ${meta.tema}
 - Objetivo de la pregunta: ${meta.objetivoPregunta}
 
-INSTRUCCIONES:
-1. "reaccion": Reacciona de forma natural, cálida, inteligente y breve (1 a 2 frases, máx. 26 palabras) a LO QUE ACABA DE RESPONDER, conectándolo con su meta anterior si ya respondió más de una pregunta. Que se sienta 100% personalizado y humano, nunca robótico ni repetitivo.
-2. "pregunta": Formula la siguiente pregunta sobre "${meta.tema}" adaptando las palabras específicamente al contexto y objetivo de este cliente (máx. 22 palabras, clara y directa).
-3. "subtitulo": Una micro-nota útil de 1 línea (máx. 14 palabras) explicando para qué sirve esta respuesta.
-4. Español de México, tono consultivo premium. NUNCA menciones nombres de desarrollos ni inventes precios todavía.`;
+REGLAS ESTRICTAS:
+1. "reaccion": Reacciona como un experto financiero inmobiliario real, claro y empático (1 a 2 frases, máx. 42 palabras; si estamos en el paso 8 o 9, incluye las cifras reales proporcionadas arriba y la advertencia de carga crediticia cuando haya crédito).
+2. "pregunta": Formula la siguiente pregunta sobre "${meta.tema}" adaptando las palabras específicamente al perfil financiero y objetivo de este cliente (máx. 24 palabras).
+3. "subtitulo": Micro-nota útil de 1 línea (máx. 16 palabras).
+4. Brickhouse NO ofrece financiamiento directo propio; nunca lo menciones. NUNCA menciones nombres de desarrollos todavía ni inventes cifras que no estén arriba.`;
 
       const response = await ai.models.generateContent({
         model: "gemini-3.5-flash-lite",
         contents: prompt,
         config: {
-          temperature: 0.65,
+          temperature: 0.55,
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
@@ -229,6 +326,12 @@ INSTRUCCIONES:
               pregunta: parsed.pregunta.trim(),
               subtitulo: parsed.subtitulo?.trim() || fallback.subtitulo,
               ai_powered: true,
+              ...(typeof opcionesViablesCount === "number"
+                ? { opciones_viables_count: opcionesViablesCount }
+                : {}),
+              ...(estimacionFinanciera
+                ? { estimacion_financiera: estimacionFinanciera }
+                : {}),
             } satisfies ConversacionTurnoResponse,
             { status: 200 }
           );

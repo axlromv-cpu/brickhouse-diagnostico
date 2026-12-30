@@ -16,10 +16,10 @@ function construirResumenDNC(respuestas: RespuestasDNC): string[] {
     `• Modalidad preferida: ${respuestas.modalidad}`,
     `• Urgencia: ${respuestas.urgencia}`,
     `• Zona de interés: ${zonasResumen}`,
-    `• Presupuesto: ${respuestas.presupuestoLabel}`,
+    `• Presupuesto total (incl. gastos): ${respuestas.presupuestoLabel}`,
+    `• Forma de pago: ${respuestas.formaPago}`,
     `• Recámaras: ${respuestas.recamaras}`,
     `• Estacionamientos: ${respuestas.estacionamientos}`,
-    `• Forma de pago: ${respuestas.formaPago}`,
   ];
 }
 
