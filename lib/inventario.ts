@@ -1,5 +1,5 @@
 import inventarioLocal from "@/data/inventario.json";
-import { GASTOS_ESCRITURACION_MINIMOS } from "@/lib/finanzas";
+import { calcularPresupuestoConGastos } from "@/lib/finanzas";
 import type { ModalidadPropiedad, Propiedad } from "@/lib/types";
 
 export interface InventarioResult {
@@ -248,7 +248,7 @@ export function obtenerPrecioMinimoDisponible(propiedades: Propiedad[]): number 
 export function obtenerPresupuestoMinimoRecomendado(
   propiedades: Propiedad[]
 ): number {
-  return obtenerPrecioMinimoDisponible(propiedades) + GASTOS_ESCRITURACION_MINIMOS;
+  return calcularPresupuestoConGastos(obtenerPrecioMinimoDisponible(propiedades));
 }
 
 export function formatearPrecioMXN(precio: number | "POR_CONFIRMAR"): string {

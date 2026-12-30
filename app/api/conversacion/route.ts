@@ -2,7 +2,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { NextResponse } from "next/server";
 import {
   calcularEstimacionFinanciera,
-  GASTOS_ESCRITURACION_MINIMOS,
+  calcularValorNetoInmueble,
 } from "@/lib/finanzas";
 import {
   formatearPrecioMXN,
@@ -103,24 +103,24 @@ const STEP_META: Record<
       "Puedes seleccionar varias zonas o elegir 'Abierto a recomendaciones'.",
   },
   7: {
-    tema: "Presupuesto total de inversión (en blanco, contemplando $200,000 de gastos)",
+    tema: "Presupuesto total de inversión (en blanco, contemplando ~9% de gastos sobre el valor del depto)",
     objetivoPregunta:
-      "Pedirle al cliente que escriba la cantidad real que planea invertir en MXN, explicando como experto financiero que debe considerar ~$200,000 MXN adicionales para gastos de escrituración y avalúo.",
+      "Pedirle al cliente que escriba la cantidad real que planea invertir en MXN, explicando como experto financiero que debe considerar aprox. un 9% adicional sobre el valor del departamento para gastos de escrituración, impuestos y avalúo.",
     fallbackReaccion: (ultima) =>
       ultima.includes("Abierto")
         ? "Excelente: cruzaremos las zonas más sólidas y con mejor plusvalía real de Guadalajara y Zapopan."
         : `Muy buena elección (${ultima}): ahora veamos qué tan potente es tu capital en esa zona.`,
     fallbackPregunta: () =>
-      "¿Cuánto tienes contemplado invertir en total (en MXN), incluyendo gastos de escrituración?",
+      "¿Cuánto tienes contemplado invertir en total (en MXN), contemplando aprox. 9% de gastos de escrituración?",
     fallbackSubtitulo: () =>
       "Escribe la cantidad real que tienes en mente para evaluar opciones viables de inmediato.",
   },
   8: {
     tema: "Forma de adquisición (Recurso propio / Esquema mixto / Crédito preaprobado / Crédito por estimación)",
     objetivoPregunta:
-      "Analizar inmediatamente la viabilidad real del presupuesto capturado contra nuestra base de datos (descontando $200,000 de gastos) y preguntar cómo financiará la compra: recurso propio, esquema mixto, crédito hipotecario ya preaprobado o crédito por estimación para calcular cuánto necesita ganar al mes.",
+      "Analizar inmediatamente la viabilidad real del presupuesto capturado contra nuestra base de datos (contemplando ~9% de gastos sobre el valor del depto) y preguntar cómo financiará la compra: recurso propio, esquema mixto, crédito hipotecario ya preaprobado o crédito por estimación para calcular cuánto necesita ganar al mes.",
     fallbackReaccion: (ultima) =>
-      `Con ${ultima} (considerando ~$200,000 MXN para gastos de escrituración) ya identifiqué opciones viables reales en nuestra base de datos.`,
+      `Con ${ultima} (considerando ~9% de gastos de escrituración sobre el costo del departamento) ya identifiqué opciones viables reales en nuestra base de datos.`,
     fallbackPregunta: () =>
       "¿Cómo planeas cubrir esta inversión? Si es con crédito por estimación, te calculo ahora mismo el ingreso mensual aproximado necesario.",
     fallbackSubtitulo: () =>
@@ -192,20 +192,23 @@ export async function POST(request: Request) {
         respuestas.zonas
       );
       opcionesViablesCount = viabilidad.totalViables;
-      const valorInmuebleNeto = Math.max(
+      const valorInmuebleNeto = calcularValorNetoInmueble(
+        respuestas.presupuestoTotal
+      );
+      const gastosAprox9 = Math.max(
         0,
-        respuestas.presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
+        respuestas.presupuestoTotal - valorInmuebleNeto
       );
       contextoExtraFinanciero = `
 ANÁLISIS REAL DEL PRESUPUESTO CONTRA BASE DE DATOS BRICKHOUSE:
 - Presupuesto total capturado por el cliente: ${formatearPrecioMXN(respuestas.presupuestoTotal)}
-- Gastos de escrituración y avalúo reservados: ${formatearPrecioMXN(GASTOS_ESCRITURACION_MINIMOS)}
-- Presupuesto neto disponible para valor del inmueble: ${formatearPrecioMXN(valorInmuebleNeto)}
-- Presupuesto mínimo del inventario (con gastos): ${formatearPrecioMXN(presupuestoMin)}
+- Gastos estimados de escrituración y avalúo (~9% sobre el valor del departamento): ${formatearPrecioMXN(gastosAprox9)}
+- Presupuesto neto disponible para valor del departamento: ${formatearPrecioMXN(valorInmuebleNeto)}
+- Presupuesto mínimo del inventario (con ~9% de gastos): ${formatearPrecioMXN(presupuestoMin)}
 - Desarrollos viables totales en base de datos para ese presupuesto: ${viabilidad.totalViables}
 - Desarrollos viables dentro de sus zonas elegidas: ${viabilidad.enZonasElegidas}
 - Ejemplos viables (NO reveles nombres todavía, solo habla de viabilidad real): ${viabilidad.nombresEjemplo.length} opciones sólidas detectadas.
-INSTRUCCIÓN PARA ESTE TURNO: Reacciona como experto financiero confirmando cuántas opciones viables reales hay en nuestra base de datos contemplando ~$200,000 MXN de gastos de escrituración, y pregunta enseguida cómo planea adquirirlo (recurso propio, esquema mixto, crédito hipotecario preaprobado o por estimación).`;
+INSTRUCCIÓN PARA ESTE TURNO: Reacciona como experto financiero confirmando cuántas opciones viables reales hay en nuestra base de datos contemplando aprox. 9% de gastos de escrituración sobre el costo del departamento (${formatearPrecioMXN(gastosAprox9)}), y pregunta enseguida cómo planea adquirirlo (recurso propio, esquema mixto, crédito hipotecario preaprobado o por estimación).`;
     }
 
     // Paso 9: El cliente ACABA de elegir forma de pago -> calcular ingreso mensual requerido
@@ -232,26 +235,24 @@ INSTRUCCIÓN PARA ESTE TURNO: En "reaccion" explica de forma breve, clara y expe
       } else {
         contextoExtraFinanciero = `
 ESTIMACIÓN FINANCIERA (RECURSO PROPIO / CONTADO):
-- Presupuesto total: ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (reservando ~$200,000 MXN para escrituración, quedan ${formatearPrecioMXN(estimacionFinanciera.valorMaximoInmueble)} netos para el inmueble).
-INSTRUCCIÓN PARA ESTE TURNO: Valida como experto financiero el poder de negociación y descuentos que da comprar con recurso propio contemplando los gastos de escrituración, y pregunta por las recámaras.`;
+- Presupuesto total: ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~9% de escrituración = ${formatearPrecioMXN(estimacionFinanciera.gastosEstimados)}, quedan ${formatearPrecioMXN(estimacionFinanciera.valorMaximoInmueble)} netos para el departamento).
+INSTRUCCIÓN PARA ESTE TURNO: Valida como experto financiero el poder de negociación y descuentos que da comprar con recurso propio contemplando el ~9% de gastos de escrituración, y pregunta por las recámaras.`;
       }
     }
 
     // Fallback inteligente enriquecido con cifras financieras reales
     let fallbackReaccion = meta.fallbackReaccion(ultima, respuestas);
     if (step === 8 && typeof opcionesViablesCount === "number" && respuestas.presupuestoTotal) {
-      const neto = Math.max(
-        0,
-        respuestas.presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
-      );
+      const neto = calcularValorNetoInmueble(respuestas.presupuestoTotal);
+      const gastos = Math.max(0, respuestas.presupuestoTotal - neto);
       fallbackReaccion =
         opcionesViablesCount > 0
-          ? `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} (reservando ~$200,000 MXN para gastos de escrituración, es decir ${formatearPrecioMXN(neto)} para el inmueble) tenemos ${opcionesViablesCount} opciones viables en nuestra base de datos.`
-          : `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} evaluaremos las alternativas más cercanas y accesibles de nuestro inventario contemplando gastos de escrituración.`;
+          ? `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} (contemplando ~9% de escrituración ≈ ${formatearPrecioMXN(gastos)}, es decir ${formatearPrecioMXN(neto)} para el departamento) tenemos ${opcionesViablesCount} opciones viables en nuestra base de datos.`
+          : `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} evaluaremos las alternativas más cercanas y accesibles de nuestro inventario contemplando el ~9% de gastos de escrituración.`;
     } else if (step === 9 && estimacionFinanciera) {
       fallbackReaccion = estimacionFinanciera.requiereCredito
         ? `Para solventar un crédito por ${formatearPrecioMXN(estimacionFinanciera.montoCreditoTotal)} se estima un ingreso mensual neto cercano a ${formatearPrecioMXN(estimacionFinanciera.ingresoMensualCreditoTotal)}/mes (sin contar tu carga crediticia actual como tarjetas o créditos vigentes).`
-        : `Comprar con recurso propio de ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~$200,000 de escrituración) te da gran poder de negociación y descuentos comerciales.`;
+        : `Comprar con recurso propio de ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~9% de escrituración ≈ ${formatearPrecioMXN(estimacionFinanciera.gastosEstimados)}) te da gran poder de negociación y descuentos comerciales.`;
     }
 
     const fallback: ConversacionTurnoResponse = {

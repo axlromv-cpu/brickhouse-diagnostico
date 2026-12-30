@@ -151,8 +151,8 @@ function buildDiagnosticoEmailHtml(params: {
           <p style="margin:0 0 10px 0;color:#fbbf24;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">Análisis Financiero de Tu Presupuesto</p>
           <p style="margin:0 0 8px 0;color:#e2e8f0;font-size:13px;line-height:1.5;">
             Presupuesto total capturado: <strong style="color:#ffffff;">${escapeHtml(formatearPrecioMXN(fin.presupuestoTotal))}</strong><br/>
-            Reserva estimada de gastos de escrituración/avalúo: <strong style="color:#fbbf24;">${escapeHtml(formatearPrecioMXN(fin.gastosEstimados))}</strong><br/>
-            Valor neto sugerido para inmueble: <strong style="color:#34d399;">${escapeHtml(formatearPrecioMXN(fin.valorMaximoInmueble))}</strong><br/>
+            Gastos estimados de escrituración (~9% sobre valor del depto): <strong style="color:#fbbf24;">${escapeHtml(formatearPrecioMXN(fin.gastosEstimados))}</strong><br/>
+            Valor neto sugerido para departamento: <strong style="color:#34d399;">${escapeHtml(formatearPrecioMXN(fin.valorMaximoInmueble))}</strong><br/>
             Esquema seleccionado: <strong style="color:#ffffff;">${escapeHtml(fin.formaPago)}</strong>
           </p>
           ${

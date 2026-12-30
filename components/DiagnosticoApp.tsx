@@ -31,7 +31,7 @@ import AnalyzingScreen from "@/components/AnalyzingScreen";
 import BrandHeader from "@/components/BrandHeader";
 import ResultsView from "@/components/ResultsView";
 import WelcomeHero from "@/components/WelcomeHero";
-import { GASTOS_ESCRITURACION_MINIMOS } from "@/lib/finanzas";
+import { calcularValorNetoInmueble } from "@/lib/finanzas";
 import { formatearPrecioMXN } from "@/lib/inventario";
 import type {
   ConversacionTurnoResponse,
@@ -241,7 +241,7 @@ export default function DiagnosticoApp({
 
     if (numericBudget < presupuestoMinimoRecomendado) {
       setErrorMsg(
-        `Nuestro desarrollo más accesible inicia en ${formatearPrecioMXN(precioMinimoBase)} más ~$200,000 MXN de gastos de escrituración, por lo que te sugerimos un presupuesto mínimo de ${formatearPrecioMXN(presupuestoMinimoRecomendado)} para opciones viables.`
+        `Nuestro desarrollo más accesible inicia en ${formatearPrecioMXN(precioMinimoBase)} más aprox. 9% de gastos de escrituración (${formatearPrecioMXN(presupuestoMinimoRecomendado - precioMinimoBase)}), por lo que te sugerimos un presupuesto mínimo de ${formatearPrecioMXN(presupuestoMinimoRecomendado)} para opciones viables.`
       );
       return;
     }
@@ -826,23 +826,32 @@ export default function DiagnosticoApp({
                             Mínimo recomendado:{" "}
                             {formatearPrecioMXN(presupuestoMinimoRecomendado)}
                           </span>{" "}
-                          — contempla{" "}
-                          <strong className="text-white">
-                            {formatearPrecioMXN(GASTOS_ESCRITURACION_MINIMOS)}
-                          </strong>{" "}
-                          de gastos estimados (escrituración, impuestos y avalúo)
-                          sobre nuestra opción base de{" "}
+                          — contempla aprox.{" "}
+                          <strong className="text-white">9% de gastos</strong>{" "}
+                          (escrituración, impuestos y avalúo) sobre el costo del
+                          departamento base de{" "}
                           {formatearPrecioMXN(precioMinimoBase)}.
                         </div>
 
                         {parsedLiveBudget >= presupuestoMinimoRecomendado ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2 text-xs text-emerald-200">
-                            <span>Valor neto disponible para inmueble:</span>
-                            <strong className="text-sm text-emerald-300">
-                              {formatearPrecioMXN(
-                                parsedLiveBudget - GASTOS_ESCRITURACION_MINIMOS
-                              )}
-                            </strong>
+                          <div className="space-y-1 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>Valor neto estimado para departamento:</span>
+                              <strong className="text-sm text-emerald-300">
+                                {formatearPrecioMXN(
+                                  calcularValorNetoInmueble(parsedLiveBudget)
+                                )}
+                              </strong>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-100/80">
+                              <span>Gastos estimados de escrituración (~9%):</span>
+                              <strong>
+                                {formatearPrecioMXN(
+                                  parsedLiveBudget -
+                                    calcularValorNetoInmueble(parsedLiveBudget)
+                                )}
+                              </strong>
+                            </div>
                           </div>
                         ) : null}
                       </div>
@@ -1106,9 +1115,9 @@ function FinancialCapacityInlineCard({
           </div>
         </div>
         <p className="text-[11px] text-slate-300">
-          Reservamos{" "}
-          <strong>{formatearPrecioMXN(finanzas.gastosEstimados)}</strong>{" "}
-          estimados para gastos de escrituración y avalúo.
+          Contemplamos aprox. <strong>9%</strong> (
+          <strong>{formatearPrecioMXN(finanzas.gastosEstimados)}</strong>) para
+          gastos de escrituración y avalúo sobre el costo del departamento.
         </p>
       </div>
     );

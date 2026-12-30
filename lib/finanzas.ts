@@ -1,6 +1,10 @@
 import type { EstimacionFinanciera, FormaPago } from "@/lib/types";
 
-export const GASTOS_ESCRITURACION_MINIMOS = 200_000;
+/**
+ * Porcentaje aproximado de gastos de escrituración, impuestos, derechos y avalúo
+ * sobre el costo del departamento en Jalisco / México (~9%).
+ */
+export const PORCENTAJE_GASTOS_ESCRITURACION = 0.09;
 
 /**
  * Factor mensual referencial de crédito hipotecario en México a 20 años
@@ -13,17 +17,29 @@ const FACTOR_MENSUAL_POR_PESO = 0.0105;
  */
 const MULTIPLICADOR_INGRESO_BANCO = 3;
 
+export function calcularPresupuestoConGastos(precioDepartamento: number): number {
+  return Math.round(
+    Math.max(0, precioDepartamento) * (1 + PORCENTAJE_GASTOS_ESCRITURACION)
+  );
+}
+
+export function calcularValorNetoInmueble(presupuestoTotal: number): number {
+  return Math.round(
+    Math.max(0, presupuestoTotal) / (1 + PORCENTAJE_GASTOS_ESCRITURACION)
+  );
+}
+
 export function calcularEstimacionFinanciera(
   presupuestoTotal: number,
   formaPago: FormaPago
 ): EstimacionFinanciera {
   const presupuestoLimpio = Math.max(0, Math.round(presupuestoTotal));
-  const gastosEstimados = GASTOS_ESCRITURACION_MINIMOS;
-  const valorMaximoInmueble = Math.max(0, presupuestoLimpio - gastosEstimados);
+  const valorMaximoInmueble = calcularValorNetoInmueble(presupuestoLimpio);
+  const gastosEstimados = Math.max(0, presupuestoLimpio - valorMaximoInmueble);
 
   const requiereCredito = formaPago !== "Recurso propio";
 
-  // Escenario A: Crédito por el monto total capturado por el cliente (referencia directa solicitada)
+  // Escenario A: Crédito por el monto total capturado por el cliente
   const montoCreditoTotal = requiereCredito ? presupuestoLimpio : 0;
   const mensualidadCreditoTotal = Math.round(
     montoCreditoTotal * FACTOR_MENSUAL_POR_PESO

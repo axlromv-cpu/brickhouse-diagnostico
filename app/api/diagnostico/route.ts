@@ -8,7 +8,11 @@ import {
   getInventario,
   obtenerPresupuestoMinimoRecomendado,
 } from "@/lib/inventario";
-import { seleccionarCandidatasParaIA } from "@/lib/matching";
+import {
+  evaluarEstacionamientos,
+  evaluarRecamaras,
+  seleccionarCandidatasParaIA,
+} from "@/lib/matching";
 import type {
   AnalisisNecesidadesIA,
   DiagnosticoResponse,
@@ -44,7 +48,7 @@ function construirFallbackPersonalizado(
         ? "resolver tu meta desde hoy con entrega inmediata para habitar o generar flujo sin esperas"
         : "equilibrar oportunidad patrimonial inmediata con el mejor potencial de crecimiento en tu rango";
 
-  const resumen_perfil = `${respuestas.nombre}, analizamos tu presupuesto total de ${formatearPrecioMXN(finanzas.presupuestoTotal)} (reservando ${formatearPrecioMXN(finanzas.gastosEstimados)} para gastos de escrituración, con ${formatearPrecioMXN(finanzas.valorMaximoInmueble)} netos para inmueble) orientado a "${respuestas.objetivo.toLowerCase()}" y protegiendo "${respuestas.noNegociable.toLowerCase()}". Tu ruta óptima es ${enfoqueModalidad}.`;
+  const resumen_perfil = `${respuestas.nombre}, analizamos tu presupuesto total de ${formatearPrecioMXN(finanzas.presupuestoTotal)} (contemplando ~9% de gastos de escrituración ≈ ${formatearPrecioMXN(finanzas.gastosEstimados)}, con ${formatearPrecioMXN(finanzas.valorMaximoInmueble)} netos para el departamento) orientado a "${respuestas.objetivo.toLowerCase()}" y protegiendo "${respuestas.noNegociable.toLowerCase()}". Tu ruta óptima es ${enfoqueModalidad}.`;
 
   const analisis_necesidades: AnalisisNecesidadesIA = {
     que_necesitas_priorizar:
@@ -158,7 +162,15 @@ async function generarDiagnosticoExpertoConGemini(
     fecha_entrega: m.propiedad.fecha_entrega,
     precio_desde_mxn: m.propiedad.precio_desde,
     recamaras: m.propiedad.recamaras,
+    cumple_recamaras_solicitadas: evaluarRecamaras(
+      m.propiedad.recamaras,
+      respuestas.recamaras
+    ).state,
     estacionamientos: m.propiedad.estacionamientos,
+    cumple_estacionamientos_solicitados: evaluarEstacionamientos(
+      m.propiedad.estacionamientos,
+      respuestas.estacionamientos
+    ).state,
     amenidades: m.propiedad.amenidades,
     ventajas_comerciales: m.propiedad.ventajas_comerciales,
     tiene_brochure: m.propiedad.tiene_brochure,
@@ -179,11 +191,11 @@ DIAGNÓSTICO COMPLETO DEL CLIENTE (DNC):
 - Urgencia / horizonte: ${respuestas.urgencia}
 - Zonas de interés: ${respuestas.zonas.length > 0 ? respuestas.zonas.join(", ") : "Abierto a recomendaciones"}
 - Presupuesto total capturado: ${formatearPrecioMXN(finanzas.presupuestoTotal)}
-- Gastos de escrituración y avalúo reservados: ${formatearPrecioMXN(finanzas.gastosEstimados)}
-- Valor neto objetivo para inmueble: ${formatearPrecioMXN(finanzas.valorMaximoInmueble)}
+- Gastos estimados de escrituración y avalúo (~9% sobre valor del departamento): ${formatearPrecioMXN(finanzas.gastosEstimados)}
+- Valor neto objetivo para departamento: ${formatearPrecioMXN(finanzas.valorMaximoInmueble)}
 - Forma de pago: ${respuestas.formaPago}
 - Recámaras buscadas: ${respuestas.recamaras}
-- Estacionamientos: ${respuestas.estacionamientos}
+- Estacionamientos buscados: ${respuestas.estacionamientos}
 
 ESTIMACIÓN FINANCIERA CALCULADA:
 ${
@@ -191,16 +203,17 @@ ${
     ? `- Crédito por el monto capturado (${formatearPrecioMXN(finanzas.montoCreditoTotal)}): mensualidad aprox. ${formatearPrecioMXN(finanzas.mensualidadCreditoTotal)}/mes → ingreso mensual neto estimado: ${formatearPrecioMXN(finanzas.ingresoMensualCreditoTotal)}/mes.
 - Escenario con 15% de enganche (crédito de ${formatearPrecioMXN(finanzas.montoCreditoConEnganche)}): mensualidad aprox. ${formatearPrecioMXN(finanzas.mensualidadConEnganche)}/mes → ingreso mensual neto estimado: ${formatearPrecioMXN(finanzas.ingresoMensualConEnganche)}/mes.
 - NOTA OBLIGATORIA: Este cálculo es SIN contar su carga crediticia actual (tarjetas, auto, préstamos vigentes).`
-    : `- Compra con recurso propio (contado): alta capacidad de negociación contemplando ~$200,000 MXN de gastos de escrituración.`
+    : `- Compra con recurso propio (contado): alta capacidad de negociación contemplando ~9% (${formatearPrecioMXN(finanzas.gastosEstimados)}) de gastos de escrituración sobre el valor del departamento.`
 }
 
-PROPIEDADES REALES CANDIDATAS VERIFICADAS (ELIGE EXACTAMENTE 3 DE ESTA LISTA; PRIORIZA LAS DE prioridad_comercial "alta" CUANDO ENCAJEN IGUAL O MEJOR):
+PROPIEDADES REALES CANDIDATAS VERIFICADAS (ELIGE EXACTAMENTE 3 DE ESTA LISTA; PRIORIZA LAS DE prioridad_comercial "alta" Y RESPETA SIEMPRE recámaras y estacionamientos solicitados):
 ${JSON.stringify(propiedadesContexto, null, 2)}
 
 REGLAS ESTRICTAS:
 1. JAMÁS inventes propiedades, precios, fechas de entrega, recámaras, estacionamientos, amenidades ni rendimientos garantizados. USA SOLO LOS IDs DE LA LISTA ANTERIOR.
 2. IMPORTANTE: Brickhouse NO cuenta con financiamiento directo propio. Habla únicamente de recurso propio, crédito hipotecario/Infonavit o esquema mixto (recurso propio y crédito).
-3. "resumen_perfil": Diagnóstico financiero-patrimonial experto (3 líneas) leyendo todas las respuestas de ${respuestas.nombre} y validando la viabilidad real de su presupuesto (contemplando los $200,000 MXN de gastos).
+3. CRITERIO DE ESPACIO OBLIGATORIO: Toma en cuenta estrictamente las recámaras (${respuestas.recamaras}) y estacionamientos (${respuestas.estacionamientos}) solicitados. Evita elegir opciones con "conflict" si existen opciones con "match" o "unknown"; la Mejor Opción debe cumplir con recámaras y estacionamientos siempre que haya candidatas compatibles.
+4. "resumen_perfil": Diagnóstico financiero-patrimonial experto (3 líneas) leyendo todas las respuestas de ${respuestas.nombre} y validando la viabilidad real de su presupuesto (contemplando ~9% de gastos de escrituración).
 4. "analisis_necesidades":
    - "que_necesitas_priorizar": Qué criterios clave debe proteger para lograr "${respuestas.objetivo}" y cuidar "${respuestas.noNegociable}".
    - "estrategia_financiera": Consejos financieros concretos para su forma de pago (${respuestas.formaPago}) y presupuesto; si involucra crédito, menciona la referencia de ingreso mensual estimado y recuerda explícitamente que es SIN contar su carga crediticia actual.
@@ -327,7 +340,7 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json(
         {
-          error: `El presupuesto mínimo recomendado es de ${formatearPrecioMXN(presupuestoMinimo)} (incluye ~$200,000 MXN de gastos de escrituración).`,
+          error: `El presupuesto mínimo recomendado es de ${formatearPrecioMXN(presupuestoMinimo)} (incluye aprox. 9% de gastos de escrituración sobre el departamento base).`,
         },
         { status: 400 }
       );

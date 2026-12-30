@@ -1,4 +1,4 @@
-import { GASTOS_ESCRITURACION_MINIMOS } from "@/lib/finanzas";
+import { calcularValorNetoInmueble } from "@/lib/finanzas";
 import {
   esPropiedadDisponible,
   normalizarNombreZonaDisplay,
@@ -144,25 +144,73 @@ function matchesZonaCercana(propZona: string, selectedZonas: string[]): boolean 
 }
 
 type BudgetMatchLevel = "exact" | "near" | "far";
+type SpecMatchState = "match" | "indifferent" | "unknown" | "conflict";
+
+export function evaluarRecamaras(
+  propRecamaras: string,
+  buscadas: RespuestasDNC["recamaras"]
+): { state: SpecMatchState; badge?: string } {
+  if (buscadas === "Indistinto") return { state: "indifferent" };
+  const tokens = parseNumericTokens(propRecamaras);
+  if (tokens.length === 0) return { state: "unknown" };
+
+  if (buscadas === "1 recámara") {
+    return tokens.includes(1)
+      ? { state: "match", badge: "✓ 1 recámara" }
+      : { state: "conflict" };
+  }
+  if (buscadas === "2 recámaras") {
+    return tokens.includes(2)
+      ? { state: "match", badge: "✓ 2 recámaras" }
+      : { state: "conflict" };
+  }
+  if (buscadas === "3 o más recámaras") {
+    return tokens.some((n) => n >= 3)
+      ? { state: "match", badge: "✓ 3 recámaras" }
+      : { state: "conflict" };
+  }
+  return { state: "indifferent" };
+}
+
+export function evaluarEstacionamientos(
+  propEst: string,
+  buscados: RespuestasDNC["estacionamientos"]
+): { state: SpecMatchState; badge?: string } {
+  if (buscados === "Indistinto") return { state: "indifferent" };
+  const tokens = parseNumericTokens(propEst);
+  if (tokens.length === 0) return { state: "unknown" };
+
+  if (buscados === "1 cajón") {
+    return tokens.some((n) => n >= 1)
+      ? { state: "match", badge: "✓ 1+ estacionamiento" }
+      : { state: "conflict" };
+  }
+  if (buscados === "2 o más cajones") {
+    return tokens.some((n) => n >= 2)
+      ? { state: "match", badge: "✓ 2 estacionamientos" }
+      : { state: "conflict" };
+  }
+  return { state: "indifferent" };
+}
 
 /**
  * Evalúa el precio del desarrollo contra el presupuesto total capturado por el cliente,
- * reservando $200,000 MXN para gastos de escrituración y avalúo.
+ * contemplando ~9% adicional de gastos de escrituración sobre el valor del departamento.
  */
 function evaluarPresupuestoReal(
   precio: number | null,
   presupuestoTotal: number
-): { level: BudgetMatchLevel; distanceRatio: number; fitsWithClosingCosts: boolean } {
+): {
+  level: BudgetMatchLevel;
+  distanceRatio: number;
+  fitsWithClosingCosts: boolean;
+} {
   if (precio === null || presupuestoTotal <= 0) {
     return { level: "far", distanceRatio: 1, fitsWithClosingCosts: false };
   }
 
-  const valorInmuebleObjetivo = Math.max(
-    0,
-    presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
-  );
+  const valorInmuebleObjetivo = calcularValorNetoInmueble(presupuestoTotal);
 
-  // Cabe cómodamente incluyendo $200,000 de gastos y no es desproporcionadamente bajo respecto al segmento buscado
   const fitsWithClosingCosts = precio <= valorInmuebleObjetivo * 1.02;
   const segmentoCoherente = precio >= valorInmuebleObjetivo * 0.52;
 
@@ -170,7 +218,6 @@ function evaluarPresupuestoReal(
     return { level: "exact", distanceRatio: 0, fitsWithClosingCosts: true };
   }
 
-  // Opciones que sí caben en presupuesto aunque sean de segmento más económico
   if (fitsWithClosingCosts) {
     return {
       level: "near",
@@ -182,7 +229,6 @@ function evaluarPresupuestoReal(
     };
   }
 
-  // Ligeramente arriba del presupuesto descontando gastos (hasta +12% sobre valor objetivo)
   if (precio <= valorInmuebleObjetivo * 1.12) {
     return {
       level: "near",
@@ -208,10 +254,7 @@ export function contarOpcionesViablesPorPresupuesto(
   zonas?: string[]
 ): { totalViables: number; enZonasElegidas: number; nombresEjemplo: string[] } {
   const disponibles = inventario.filter(esPropiedadDisponible);
-  const valorMaxInmueble = Math.max(
-    0,
-    presupuestoTotal - GASTOS_ESCRITURACION_MINIMOS
-  );
+  const valorMaxInmueble = calcularValorNetoInmueble(presupuestoTotal);
 
   const viables = disponibles.filter(
     (p) =>
@@ -271,7 +314,7 @@ function evaluarPropiedad(
   if (!abiertoZonas) {
     if (matchesZonaExacta(prop.zona, respuestas.zonas)) {
       zoneMatch = "exact";
-      score += 45;
+      score += 44;
       badges.push("✓ Zona elegida");
     } else if (matchesZonaCercana(prop.zona, respuestas.zonas)) {
       zoneMatch = "nearby";
@@ -284,14 +327,14 @@ function evaluarPropiedad(
     score += 20;
   }
 
-  // 2. PRESUPUESTO REAL (descontando $200,000 de gastos de escrituración)
+  // 2. PRESUPUESTO REAL (contemplando ~9% de gastos sobre el costo del departamento)
   const budgetEval = evaluarPresupuestoReal(precio, respuestas.presupuestoTotal);
 
   if (budgetEval.level === "exact") {
-    score += 36;
-    badges.push("✓ Cabe en tu presupuesto (+ gastos)");
+    score += 35;
+    badges.push("✓ Cabe en tu presupuesto (+9% gastos)");
   } else if (budgetEval.level === "near") {
-    score += 24;
+    score += 22;
     badges.push(
       budgetEval.fitsWithClosingCosts
         ? "✓ Por debajo de tu presupuesto"
@@ -304,7 +347,7 @@ function evaluarPropiedad(
   // 3. MODALIDAD
   if (respuestas.modalidad === "Abierto a ambas opciones") {
     if (prop.modalidad !== "POR_CONFIRMAR") {
-      score += 12;
+      score += 10;
       badges.push(`✓ ${prop.modalidad}`);
     }
   } else if (prop.modalidad === respuestas.modalidad) {
@@ -318,49 +361,40 @@ function evaluarPropiedad(
     score += 4;
   }
 
-  // 4. RECÁMARAS
-  const recTokens = parseNumericTokens(prop.recamaras);
-  if (respuestas.recamaras === "Indistinto") {
-    if (recTokens.length > 0) score += 4;
-  } else if (recTokens.length > 0) {
-    if (respuestas.recamaras === "1 recámara" && recTokens.includes(1)) {
-      score += 10;
-      badges.push("✓ 1 recámara");
-    } else if (respuestas.recamaras === "2 recámaras" && recTokens.includes(2)) {
-      score += 10;
-      badges.push("✓ 2 recámaras");
-    } else if (
-      respuestas.recamaras === "3 o más recámaras" &&
-      recTokens.some((n) => n >= 3)
-    ) {
-      score += 10;
-      badges.push("✓ 3 recámaras");
-    }
-  } else {
-    score += 4;
+  // 4. RECÁMARAS (Criterio real: premia coincidencia y penaliza conflicto explícito)
+  const recEval = evaluarRecamaras(prop.recamaras, respuestas.recamaras);
+  const priorizaEspacio =
+    respuestas.noNegociable === "Espacio (recámaras y amplitud)";
+
+  if (recEval.state === "match") {
+    score += priorizaEspacio ? 24 : 18;
+    if (recEval.badge) badges.push(recEval.badge);
+  } else if (recEval.state === "unknown") {
+    score += 3;
+  } else if (recEval.state === "conflict") {
+    score -= priorizaEspacio ? 26 : 18;
   }
 
-  // 5. ESTACIONAMIENTOS
-  const estTokens = parseNumericTokens(prop.estacionamientos);
-  if (respuestas.estacionamientos === "Indistinto") {
-    if (estTokens.length > 0) score += 3;
-  } else if (estTokens.length > 0) {
-    if (
-      respuestas.estacionamientos === "1 cajón" &&
-      estTokens.some((n) => n >= 1)
-    ) {
-      score += 6;
-      badges.push("✓ 1+ estacionamiento");
-    } else if (
-      respuestas.estacionamientos === "2 o más cajones" &&
-      estTokens.some((n) => n >= 2)
-    ) {
-      score += 6;
-      badges.push("✓ 2 estacionamientos");
-    }
-  } else {
+  // 5. ESTACIONAMIENTOS (Criterio real: premia coincidencia y penaliza conflicto explícito)
+  const estEval = evaluarEstacionamientos(
+    prop.estacionamientos,
+    respuestas.estacionamientos
+  );
+
+  if (estEval.state === "match") {
+    score += priorizaEspacio ? 18 : 14;
+    if (estEval.badge) badges.push(estEval.badge);
+  } else if (estEval.state === "unknown") {
     score += 2;
+  } else if (estEval.state === "conflict") {
+    score -= priorizaEspacio ? 20 : 14;
   }
+
+  const tieneConflictoEspacio =
+    recEval.state === "conflict" || estEval.state === "conflict";
+  const cumpleEspacioConfirmado =
+    (recEval.state === "match" || recEval.state === "indifferent") &&
+    (estEval.state === "match" || estEval.state === "indifferent");
 
   // 6. AFINIDAD ESTRATÉGICA (Objetivo + Plusvalía en zonas clave + Triángulo DNC)
   const textBlob = stripAccents(
@@ -442,7 +476,7 @@ function evaluarPropiedad(
 
   // 7. PRIORIDAD COMERCIAL BRICKHOUSE (Casillas, Kotica y Regina Central)
   if (prop.prioridad_comercial === "alta") {
-    score += 18;
+    score += 16;
   }
 
   if (prop.imagen_url !== "POR_CONFIRMAR" && prop.imagen_url.startsWith("/")) {
@@ -456,38 +490,49 @@ function evaluarPropiedad(
     badges.push(`✓ ${prop.modalidad}`);
   }
 
-  // 8. CÁLCULO DE TIER ESTRICTO
-  let tier = 6;
+  // 8. CÁLCULO DE TIER ESTRICTO (considerando Zona + Presupuesto + Recámaras/Estacionamientos)
+  let baseTier = 6;
   const priorizaPresupuesto =
     respuestas.noNegociable === "Presupuesto y pagos cómodos";
 
   if (abiertoZonas) {
-    if (budgetEval.level === "exact") tier = 1;
-    else if (budgetEval.level === "near") tier = 2;
-    else tier = 3;
+    if (budgetEval.level === "exact") baseTier = 1;
+    else if (budgetEval.level === "near") baseTier = 2;
+    else baseTier = 3;
   } else {
     if (zoneMatch === "exact" && budgetEval.level === "exact") {
-      tier = 1;
+      baseTier = 1;
     } else if (zoneMatch === "exact" && budgetEval.level === "near") {
-      tier = 2;
+      baseTier = 2;
     } else if (zoneMatch === "exact") {
-      tier = priorizaPresupuesto ? 4 : 3;
+      baseTier = priorizaPresupuesto ? 4 : 3;
     } else if (zoneMatch === "nearby" && budgetEval.level === "exact") {
-      tier = priorizaPresupuesto ? 3 : 4;
+      baseTier = priorizaPresupuesto ? 3 : 4;
     } else if (zoneMatch === "nearby" && budgetEval.level === "near") {
-      tier = 5;
+      baseTier = 5;
     } else if (zoneMatch === "nearby") {
-      tier = 6;
+      baseTier = 6;
     } else {
-      tier = budgetEval.level === "exact" ? 7 : 8;
+      baseTier = budgetEval.level === "exact" ? 7 : 8;
     }
+  }
+
+  // Ajuste de Tier por recámaras y estacionamientos:
+  // Si el inmueble entra en conflicto explícito con recámaras o cajones pedidos, baja 2 niveles de prioridad
+  // para que siempre ganen primero las opciones que SÍ cumplen las recámaras y estacionamientos solicitados.
+  let tier = baseTier;
+  if (tieneConflictoEspacio) {
+    tier += priorizaEspacio ? 3 : 2;
+  } else if (!cumpleEspacioConfirmado && (respuestas.recamaras !== "Indistinto" || respuestas.estacionamientos !== "Indistinto")) {
+    // Recámaras/estacionamientos POR_CONFIRMAR queda ligeramente debajo de opciones confirmadas del mismo nivel
+    tier += 0.5;
   }
 
   return {
     prop,
     tier,
-    score,
-    badges: badges.slice(0, 4),
+    score: Math.max(0, score),
+    badges: badges.slice(0, 5),
   };
 }
 
@@ -522,18 +567,18 @@ export function seleccionarCandidatasParaIA(
   });
 
   const selected = evaluated.slice(0, limite);
-  const maxReference = abiertoZonas ? 114 : 144;
+  const maxReference = abiertoZonas ? 128 : 156;
 
   return selected.map((item) => {
     const rawPct = Math.round((item.score / maxReference) * 100);
     const tierBounds: [number, number] =
-      item.tier === 1
-        ? [88, 99]
-        : item.tier === 2
-          ? [79, 87]
+      item.tier <= 1
+        ? [89, 99]
+        : item.tier <= 2
+          ? [80, 88]
           : item.tier <= 4
-            ? [70, 78]
-            : [60, 69];
+            ? [71, 79]
+            : [60, 70];
     const [tierFloor, tierCap] = tierBounds;
     const matchScore = Math.min(tierCap, Math.max(tierFloor, rawPct));
 

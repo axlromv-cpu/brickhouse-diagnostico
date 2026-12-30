@@ -172,7 +172,7 @@ export default function ResultsView({
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
                     <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                      Reserva gastos escrituración
+                      Gastos escrituración (~9%)
                     </span>
                     <strong className="text-base font-extrabold text-amber-300">
                       {formatearPrecioMXN(fin.gastosEstimados)}
@@ -180,7 +180,7 @@ export default function ResultsView({
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
                     <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                      Neto sugerido inmueble
+                      Neto sugerido depto
                     </span>
                     <strong className="text-base font-extrabold text-emerald-300">
                       {formatearPrecioMXN(fin.valorMaximoInmueble)}
