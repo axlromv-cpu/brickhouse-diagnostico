@@ -172,7 +172,9 @@ export default function ResultsView({
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-slate-950/75 p-3">
                     <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                      Gastos escrituración (~9%)
+                      Gastos de cierre GDL (~
+                      {(fin.porcentajeGastos * 100).toFixed(1).replace(".0", "")}
+                      %)
                     </span>
                     <strong className="text-base font-extrabold text-amber-300">
                       {formatearPrecioMXN(fin.gastosEstimados)}
@@ -187,6 +189,33 @@ export default function ResultsView({
                     </strong>
                   </div>
                 </div>
+
+                {/* Desglose real de gastos de cierre en Guadalajara/ZMG */}
+                {fin.desgloseGastos && fin.desgloseGastos.length > 0 ? (
+                  <div className="rounded-xl border border-slate-800/90 bg-slate-950/70 p-3.5 space-y-2">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Desglose estimado de gastos de cierre en Guadalajara / Zapopan
+                    </span>
+                    <div className="space-y-1.5">
+                      {fin.desgloseGastos.map((g) => (
+                        <div
+                          key={g.concepto}
+                          className="flex items-center justify-between gap-3 text-xs"
+                        >
+                          <span className="text-slate-300">
+                            {g.concepto}{" "}
+                            <span className="text-slate-500">
+                              ({g.porcentajeTexto})
+                            </span>
+                          </span>
+                          <strong className="shrink-0 text-slate-100">
+                            {formatearPrecioMXN(g.montoEstimado)}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 {fin.requiereCredito ? (
                   <>

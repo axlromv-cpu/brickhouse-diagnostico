@@ -48,7 +48,8 @@ function construirFallbackPersonalizado(
         ? "resolver tu meta desde hoy con entrega inmediata para habitar o generar flujo sin esperas"
         : "equilibrar oportunidad patrimonial inmediata con el mejor potencial de crecimiento en tu rango";
 
-  const resumen_perfil = `${respuestas.nombre}, analizamos tu presupuesto total de ${formatearPrecioMXN(finanzas.presupuestoTotal)} (contemplando ~9% de gastos de escrituración ≈ ${formatearPrecioMXN(finanzas.gastosEstimados)}, con ${formatearPrecioMXN(finanzas.valorMaximoInmueble)} netos para el departamento) orientado a "${respuestas.objetivo.toLowerCase()}" y protegiendo "${respuestas.noNegociable.toLowerCase()}". Tu ruta óptima es ${enfoqueModalidad}.`;
+  const pctGastosTxt = `${(finanzas.porcentajeGastos * 100).toFixed(1).replace(".0", "")}%`;
+  const resumen_perfil = `${respuestas.nombre}, analizamos tu presupuesto total de ${formatearPrecioMXN(finanzas.presupuestoTotal)} (contemplando ~${pctGastosTxt} de gastos reales de cierre en Guadalajara ≈ ${formatearPrecioMXN(finanzas.gastosEstimados)}, con ${formatearPrecioMXN(finanzas.valorMaximoInmueble)} netos para el departamento) orientado a "${respuestas.objetivo.toLowerCase()}" y protegiendo "${respuestas.noNegociable.toLowerCase()}". Tu ruta óptima es ${enfoqueModalidad}.`;
 
   const analisis_necesidades: AnalisisNecesidadesIA = {
     que_necesitas_priorizar:
@@ -179,6 +180,8 @@ async function generarDiagnosticoExpertoConGemini(
     coincidencias_detectadas: m.matchBadges,
   }));
 
+  const pctGastosTxt = `${(finanzas.porcentajeGastos * 100).toFixed(1).replace(".0", "")}%`;
+
   const prompt = `Eres un Director Experto en Finanzas Inmobiliarias y Asesoría Patrimonial de Brickhouse en Guadalajara, México.
 TU MISIÓN: Leer EXHAUSTIVAMENTE todo el diagnóstico completo del cliente (sus objetivos, no negociable, reto, presupuesto real, análisis financiero de ingreso mensual, zona, modalidad, recámaras y estacionamientos) y, con base en ese análisis real, seleccionar las **3 mejores propiedades** de la lista verificada, designando **EXACTAMENTE UNA como LA MEJOR OPCIÓN (la más recomendable)** y explicando claramente por qué supera a las otras 2 alternativas compatibles.
 
@@ -191,7 +194,7 @@ DIAGNÓSTICO COMPLETO DEL CLIENTE (DNC):
 - Urgencia / horizonte: ${respuestas.urgencia}
 - Zonas de interés: ${respuestas.zonas.length > 0 ? respuestas.zonas.join(", ") : "Abierto a recomendaciones"}
 - Presupuesto total capturado: ${formatearPrecioMXN(finanzas.presupuestoTotal)}
-- Gastos estimados de escrituración y avalúo (~9% sobre valor del departamento): ${formatearPrecioMXN(finanzas.gastosEstimados)}
+- Gastos totales de cierre estimados en Guadalajara/ZMG (~${pctGastosTxt} sobre valor del departamento: ITP Jalisco, notaría + IVA, RPPC, certificados, avalúo${finanzas.requiereCredito ? ", apertura/hipoteca" : ""} y entrega): ${formatearPrecioMXN(finanzas.gastosEstimados)}
 - Valor neto objetivo para departamento: ${formatearPrecioMXN(finanzas.valorMaximoInmueble)}
 - Forma de pago: ${respuestas.formaPago}
 - Recámaras buscadas: ${respuestas.recamaras}
@@ -203,7 +206,7 @@ ${
     ? `- Crédito por el monto capturado (${formatearPrecioMXN(finanzas.montoCreditoTotal)}): mensualidad aprox. ${formatearPrecioMXN(finanzas.mensualidadCreditoTotal)}/mes → ingreso mensual neto estimado: ${formatearPrecioMXN(finanzas.ingresoMensualCreditoTotal)}/mes.
 - Escenario con 15% de enganche (crédito de ${formatearPrecioMXN(finanzas.montoCreditoConEnganche)}): mensualidad aprox. ${formatearPrecioMXN(finanzas.mensualidadConEnganche)}/mes → ingreso mensual neto estimado: ${formatearPrecioMXN(finanzas.ingresoMensualConEnganche)}/mes.
 - NOTA OBLIGATORIA: Este cálculo es SIN contar su carga crediticia actual (tarjetas, auto, préstamos vigentes).`
-    : `- Compra con recurso propio (contado): alta capacidad de negociación contemplando ~9% (${formatearPrecioMXN(finanzas.gastosEstimados)}) de gastos de escrituración sobre el valor del departamento.`
+    : `- Compra con recurso propio (contado): alta capacidad de negociación contemplando ~${pctGastosTxt} (${formatearPrecioMXN(finanzas.gastosEstimados)}) de gastos reales de cierre en Guadalajara.`
 }
 
 PROPIEDADES REALES CANDIDATAS VERIFICADAS (ELIGE EXACTAMENTE 3 DE ESTA LISTA; PRIORIZA LAS DE prioridad_comercial "alta" Y RESPETA SIEMPRE recámaras y estacionamientos solicitados):
@@ -213,7 +216,7 @@ REGLAS ESTRICTAS:
 1. JAMÁS inventes propiedades, precios, fechas de entrega, recámaras, estacionamientos, amenidades ni rendimientos garantizados. USA SOLO LOS IDs DE LA LISTA ANTERIOR.
 2. IMPORTANTE: Brickhouse NO cuenta con financiamiento directo propio. Habla únicamente de recurso propio, crédito hipotecario/Infonavit o esquema mixto (recurso propio y crédito).
 3. CRITERIO DE ESPACIO OBLIGATORIO: Toma en cuenta estrictamente las recámaras (${respuestas.recamaras}) y estacionamientos (${respuestas.estacionamientos}) solicitados. Evita elegir opciones con "conflict" si existen opciones con "match" o "unknown"; la Mejor Opción debe cumplir con recámaras y estacionamientos siempre que haya candidatas compatibles.
-4. "resumen_perfil": Diagnóstico financiero-patrimonial experto (3 líneas) leyendo todas las respuestas de ${respuestas.nombre} y validando la viabilidad real de su presupuesto (contemplando ~9% de gastos de escrituración).
+4. "resumen_perfil": Diagnóstico financiero-patrimonial experto (3 líneas) leyendo todas las respuestas de ${respuestas.nombre} y validando la viabilidad real de su presupuesto (contemplando ~${pctGastosTxt} de gastos reales de cierre en Guadalajara/ZMG).
 4. "analisis_necesidades":
    - "que_necesitas_priorizar": Qué criterios clave debe proteger para lograr "${respuestas.objetivo}" y cuidar "${respuestas.noNegociable}".
    - "estrategia_financiera": Consejos financieros concretos para su forma de pago (${respuestas.formaPago}) y presupuesto; si involucra crédito, menciona la referencia de ingreso mensual estimado y recuerda explícitamente que es SIN contar su carga crediticia actual.
@@ -340,7 +343,7 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json(
         {
-          error: `El presupuesto mínimo recomendado es de ${formatearPrecioMXN(presupuestoMinimo)} (incluye aprox. 9% de gastos de escrituración sobre el departamento base).`,
+          error: `El presupuesto mínimo recomendado es de ${formatearPrecioMXN(presupuestoMinimo)} (incluye aprox. 7% de gastos reales de cierre en Guadalajara sobre el departamento base).`,
         },
         { status: 400 }
       );

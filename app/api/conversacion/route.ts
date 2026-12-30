@@ -103,24 +103,24 @@ const STEP_META: Record<
       "Puedes seleccionar varias zonas o elegir 'Abierto a recomendaciones'.",
   },
   7: {
-    tema: "Presupuesto total de inversión (en blanco, contemplando ~9% de gastos sobre el valor del depto)",
+    tema: "Presupuesto total de inversión (en blanco, contemplando ~6% a 7.5% de gastos de cierre en Guadalajara/ZMG)",
     objetivoPregunta:
-      "Pedirle al cliente que escriba la cantidad real que planea invertir en MXN, explicando como experto financiero que debe considerar aprox. un 9% adicional sobre el valor del departamento para gastos de escrituración, impuestos y avalúo.",
+      "Pedirle al cliente que escriba la cantidad real que planea invertir en MXN, explicando como experto financiero en Guadalajara que conviene prever aprox. 6% (contado) a 7.5% (con crédito) sobre el costo del departamento para ITP Jalisco, notaría + IVA, Registro Público, avalúo y gastos de entrega.",
     fallbackReaccion: (ultima) =>
       ultima.includes("Abierto")
         ? "Excelente: cruzaremos las zonas más sólidas y con mejor plusvalía real de Guadalajara y Zapopan."
         : `Muy buena elección (${ultima}): ahora veamos qué tan potente es tu capital en esa zona.`,
     fallbackPregunta: () =>
-      "¿Cuánto tienes contemplado invertir en total (en MXN), contemplando aprox. 9% de gastos de escrituración?",
+      "¿Cuánto tienes contemplado invertir en total (en MXN), incluyendo gastos de escrituración y cierre?",
     fallbackSubtitulo: () =>
-      "Escribe la cantidad real que tienes en mente para evaluar opciones viables de inmediato.",
+      "En Guadalajara/ZMG los gastos de cierre rondan ~6% en contado y ~7.5% con crédito sobre el valor del depto.",
   },
   8: {
     tema: "Forma de adquisición (Recurso propio / Esquema mixto / Crédito preaprobado / Crédito por estimación)",
     objetivoPregunta:
-      "Analizar inmediatamente la viabilidad real del presupuesto capturado contra nuestra base de datos (contemplando ~9% de gastos sobre el valor del depto) y preguntar cómo financiará la compra: recurso propio, esquema mixto, crédito hipotecario ya preaprobado o crédito por estimación para calcular cuánto necesita ganar al mes.",
+      "Analizar inmediatamente la viabilidad real del presupuesto capturado contra nuestra base de datos (contemplando gastos de cierre reales en Guadalajara ~7% base) y preguntar cómo financiará la compra: recurso propio, esquema mixto, crédito hipotecario ya preaprobado o crédito por estimación para calcular cuánto necesita ganar al mes.",
     fallbackReaccion: (ultima) =>
-      `Con ${ultima} (considerando ~9% de gastos de escrituración sobre el costo del departamento) ya identifiqué opciones viables reales en nuestra base de datos.`,
+      `Con ${ultima} (considerando gastos reales de cierre en Guadalajara: ITP, notaría, RPPC y avalúo) ya identifiqué opciones viables reales en nuestra base de datos.`,
     fallbackPregunta: () =>
       "¿Cómo planeas cubrir esta inversión? Si es con crédito por estimación, te calculo ahora mismo el ingreso mensual aproximado necesario.",
     fallbackSubtitulo: () =>
@@ -195,20 +195,20 @@ export async function POST(request: Request) {
       const valorInmuebleNeto = calcularValorNetoInmueble(
         respuestas.presupuestoTotal
       );
-      const gastosAprox9 = Math.max(
+      const gastosAproxBase = Math.max(
         0,
         respuestas.presupuestoTotal - valorInmuebleNeto
       );
       contextoExtraFinanciero = `
-ANÁLISIS REAL DEL PRESUPUESTO CONTRA BASE DE DATOS BRICKHOUSE:
+ANÁLISIS REAL DEL PRESUPUESTO CONTRA BASE DE DATOS BRICKHOUSE (GUADALAJARA / ZMG):
 - Presupuesto total capturado por el cliente: ${formatearPrecioMXN(respuestas.presupuestoTotal)}
-- Gastos estimados de escrituración y avalúo (~9% sobre el valor del departamento): ${formatearPrecioMXN(gastosAprox9)}
+- Gastos estimados de cierre en Guadalajara (~7% base; se ajusta a ~6% en contado o ~7.5% con crédito): ${formatearPrecioMXN(gastosAproxBase)} (ITP Jalisco, notaría + IVA, RPPC, avalúo y entrega)
 - Presupuesto neto disponible para valor del departamento: ${formatearPrecioMXN(valorInmuebleNeto)}
-- Presupuesto mínimo del inventario (con ~9% de gastos): ${formatearPrecioMXN(presupuestoMin)}
+- Presupuesto mínimo del inventario (con gastos reales GDL): ${formatearPrecioMXN(presupuestoMin)}
 - Desarrollos viables totales en base de datos para ese presupuesto: ${viabilidad.totalViables}
 - Desarrollos viables dentro de sus zonas elegidas: ${viabilidad.enZonasElegidas}
 - Ejemplos viables (NO reveles nombres todavía, solo habla de viabilidad real): ${viabilidad.nombresEjemplo.length} opciones sólidas detectadas.
-INSTRUCCIÓN PARA ESTE TURNO: Reacciona como experto financiero confirmando cuántas opciones viables reales hay en nuestra base de datos contemplando aprox. 9% de gastos de escrituración sobre el costo del departamento (${formatearPrecioMXN(gastosAprox9)}), y pregunta enseguida cómo planea adquirirlo (recurso propio, esquema mixto, crédito hipotecario preaprobado o por estimación).`;
+INSTRUCCIÓN PARA ESTE TURNO: Reacciona como experto financiero en Guadalajara confirmando cuántas opciones viables reales hay en nuestra base de datos contemplando los gastos reales de cierre en Jalisco (~6% contado / ~7.5% con crédito), y pregunta enseguida cómo planea adquirirlo (recurso propio, esquema mixto, crédito hipotecario preaprobado o por estimación).`;
     }
 
     // Paso 9: El cliente ACABA de elegir forma de pago -> calcular ingreso mensual requerido
@@ -234,9 +234,9 @@ ESTIMACIÓN FINANCIERA CALCULADA PARA ESTE CLIENTE:
 INSTRUCCIÓN PARA ESTE TURNO: En "reaccion" explica de forma breve, clara y experta cuánto necesitaría ganar mes con mes para solventar ese crédito y hazle saber que es SIN contar su carga crediticia actual (el detalle numérico también saldrá en una tarjeta abajo). Luego haz la pregunta de recámaras.`;
       } else {
         contextoExtraFinanciero = `
-ESTIMACIÓN FINANCIERA (RECURSO PROPIO / CONTADO):
-- Presupuesto total: ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~9% de escrituración = ${formatearPrecioMXN(estimacionFinanciera.gastosEstimados)}, quedan ${formatearPrecioMXN(estimacionFinanciera.valorMaximoInmueble)} netos para el departamento).
-INSTRUCCIÓN PARA ESTE TURNO: Valida como experto financiero el poder de negociación y descuentos que da comprar con recurso propio contemplando el ~9% de gastos de escrituración, y pregunta por las recámaras.`;
+ESTIMACIÓN FINANCIERA (RECURSO PROPIO / CONTADO EN GUADALAJARA):
+- Presupuesto total: ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~6% de gastos de cierre en Jalisco = ${formatearPrecioMXN(estimacionFinanciera.gastosEstimados)}, quedan ${formatearPrecioMXN(estimacionFinanciera.valorMaximoInmueble)} netos para el departamento).
+INSTRUCCIÓN PARA ESTE TURNO: Valida como experto financiero el poder de negociación y descuentos que da comprar con recurso propio contemplando el ~6% de gastos de cierre en Guadalajara (ITP, notaría, RPPC, avalúo), y pregunta por las recámaras.`;
       }
     }
 
@@ -247,12 +247,12 @@ INSTRUCCIÓN PARA ESTE TURNO: Valida como experto financiero el poder de negocia
       const gastos = Math.max(0, respuestas.presupuestoTotal - neto);
       fallbackReaccion =
         opcionesViablesCount > 0
-          ? `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} (contemplando ~9% de escrituración ≈ ${formatearPrecioMXN(gastos)}, es decir ${formatearPrecioMXN(neto)} para el departamento) tenemos ${opcionesViablesCount} opciones viables en nuestra base de datos.`
-          : `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} evaluaremos las alternativas más cercanas y accesibles de nuestro inventario contemplando el ~9% de gastos de escrituración.`;
+          ? `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} (contemplando gastos reales de cierre en Guadalajara ~7% ≈ ${formatearPrecioMXN(gastos)}, es decir ${formatearPrecioMXN(neto)} para el departamento) tenemos ${opcionesViablesCount} opciones viables en nuestra base de datos.`
+          : `Con ${formatearPrecioMXN(respuestas.presupuestoTotal)} evaluaremos las alternativas más cercanas y accesibles de nuestro inventario contemplando gastos de cierre reales en Guadalajara.`;
     } else if (step === 9 && estimacionFinanciera) {
       fallbackReaccion = estimacionFinanciera.requiereCredito
         ? `Para solventar un crédito por ${formatearPrecioMXN(estimacionFinanciera.montoCreditoTotal)} se estima un ingreso mensual neto cercano a ${formatearPrecioMXN(estimacionFinanciera.ingresoMensualCreditoTotal)}/mes (sin contar tu carga crediticia actual como tarjetas o créditos vigentes).`
-        : `Comprar con recurso propio de ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~9% de escrituración ≈ ${formatearPrecioMXN(estimacionFinanciera.gastosEstimados)}) te da gran poder de negociación y descuentos comerciales.`;
+        : `Comprar con recurso propio de ${formatearPrecioMXN(estimacionFinanciera.presupuestoTotal)} (contemplando ~6% de gastos de cierre en Guadalajara ≈ ${formatearPrecioMXN(estimacionFinanciera.gastosEstimados)}) te da gran poder de negociación y descuentos comerciales.`;
     }
 
     const fallback: ConversacionTurnoResponse = {

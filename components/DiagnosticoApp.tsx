@@ -241,7 +241,7 @@ export default function DiagnosticoApp({
 
     if (numericBudget < presupuestoMinimoRecomendado) {
       setErrorMsg(
-        `Nuestro desarrollo más accesible inicia en ${formatearPrecioMXN(precioMinimoBase)} más aprox. 9% de gastos de escrituración (${formatearPrecioMXN(presupuestoMinimoRecomendado - precioMinimoBase)}), por lo que te sugerimos un presupuesto mínimo de ${formatearPrecioMXN(presupuestoMinimoRecomendado)} para opciones viables.`
+        `Nuestro desarrollo más accesible inicia en ${formatearPrecioMXN(precioMinimoBase)} más gastos reales de cierre en Guadalajara (~7% ≈ ${formatearPrecioMXN(presupuestoMinimoRecomendado - precioMinimoBase)}), por lo que te sugerimos un presupuesto mínimo de ${formatearPrecioMXN(presupuestoMinimoRecomendado)} para opciones viables.`
       );
       return;
     }
@@ -826,10 +826,12 @@ export default function DiagnosticoApp({
                             Mínimo recomendado:{" "}
                             {formatearPrecioMXN(presupuestoMinimoRecomendado)}
                           </span>{" "}
-                          — contempla aprox.{" "}
-                          <strong className="text-white">9% de gastos</strong>{" "}
-                          (escrituración, impuestos y avalúo) sobre el costo del
-                          departamento base de{" "}
+                          — en Guadalajara/ZMG los gastos de cierre reales rondan{" "}
+                          <strong className="text-white">
+                            ~6% en contado y ~7.5% con crédito
+                          </strong>{" "}
+                          (ITP Jalisco, notaría + IVA, Registro Público, avalúo y
+                          apertura) sobre el depto base de{" "}
                           {formatearPrecioMXN(precioMinimoBase)}.
                         </div>
 
@@ -844,7 +846,7 @@ export default function DiagnosticoApp({
                               </strong>
                             </div>
                             <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-100/80">
-                              <span>Gastos estimados de escrituración (~9%):</span>
+                              <span>Gastos de cierre estimados en GDL (~7% base):</span>
                               <strong>
                                 {formatearPrecioMXN(
                                   parsedLiveBudget -
@@ -1115,9 +1117,13 @@ function FinancialCapacityInlineCard({
           </div>
         </div>
         <p className="text-[11px] text-slate-300">
-          Contemplamos aprox. <strong>9%</strong> (
-          <strong>{formatearPrecioMXN(finanzas.gastosEstimados)}</strong>) para
-          gastos de escrituración y avalúo sobre el costo del departamento.
+          Contemplamos aprox.{" "}
+          <strong>
+            {(finanzas.porcentajeGastos * 100).toFixed(1).replace(".0", "")}%
+          </strong>{" "}
+          (<strong>{formatearPrecioMXN(finanzas.gastosEstimados)}</strong>) de
+          gastos reales de cierre en Guadalajara (ITP Jalisco, notaría + IVA,
+          RPPC, avalúo y entrega).
         </p>
       </div>
     );

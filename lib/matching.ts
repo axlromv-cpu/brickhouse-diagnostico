@@ -199,7 +199,8 @@ export function evaluarEstacionamientos(
  */
 function evaluarPresupuestoReal(
   precio: number | null,
-  presupuestoTotal: number
+  presupuestoTotal: number,
+  formaPago?: RespuestasDNC["formaPago"]
 ): {
   level: BudgetMatchLevel;
   distanceRatio: number;
@@ -209,7 +210,10 @@ function evaluarPresupuestoReal(
     return { level: "far", distanceRatio: 1, fitsWithClosingCosts: false };
   }
 
-  const valorInmuebleObjetivo = calcularValorNetoInmueble(presupuestoTotal);
+  const valorInmuebleObjetivo = calcularValorNetoInmueble(
+    presupuestoTotal,
+    formaPago
+  );
 
   const fitsWithClosingCosts = precio <= valorInmuebleObjetivo * 1.02;
   const segmentoCoherente = precio >= valorInmuebleObjetivo * 0.52;
@@ -327,12 +331,20 @@ function evaluarPropiedad(
     score += 20;
   }
 
-  // 2. PRESUPUESTO REAL (contemplando ~9% de gastos sobre el costo del departamento)
-  const budgetEval = evaluarPresupuestoReal(precio, respuestas.presupuestoTotal);
+  // 2. PRESUPUESTO REAL (contemplando ~6% contado / ~7.5% crédito de gastos de cierre en GDL)
+  const budgetEval = evaluarPresupuestoReal(
+    precio,
+    respuestas.presupuestoTotal,
+    respuestas.formaPago
+  );
 
   if (budgetEval.level === "exact") {
     score += 35;
-    badges.push("✓ Cabe en tu presupuesto (+9% gastos)");
+    badges.push(
+      respuestas.formaPago === "Recurso propio"
+        ? "✓ Cabe en tu presupuesto (+6% gastos)"
+        : "✓ Cabe en tu presupuesto (+7.5% gastos)"
+    );
   } else if (budgetEval.level === "near") {
     score += 22;
     badges.push(

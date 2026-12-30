@@ -43,9 +43,17 @@ export type FormaPago =
   | "Crédito hipotecario ya preaprobado"
   | "Crédito hipotecario por estimación";
 
+export interface DesgloseGastoCierre {
+  concepto: string;
+  porcentajeTexto: string;
+  montoEstimado: number;
+}
+
 export interface EstimacionFinanciera {
   presupuestoTotal: number;
+  porcentajeGastos: number;
   gastosEstimados: number;
+  desgloseGastos: DesgloseGastoCierre[];
   valorMaximoInmueble: number;
   formaPago: FormaPago;
   requiereCredito: boolean;

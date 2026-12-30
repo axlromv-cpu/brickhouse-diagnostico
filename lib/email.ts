@@ -144,17 +144,28 @@ function buildDiagnosticoEmailHtml(params: {
   const totalOpciones = 1 + otras_opciones.length;
 
   const fin = estimacion_financiera;
+  const pctLabel = `${(fin.porcentajeGastos * 100).toFixed(1).replace(".0", "")}%`;
+  const desgloseHtml = fin.desgloseGastos
+    .map(
+      (g) =>
+        `<li style="margin:0 0 4px 0;color:#cbd5e1;font-size:12px;line-height:1.45;">${escapeHtml(g.concepto)} (${escapeHtml(g.porcentajeTexto)}): <strong style="color:#f8fafc;">${escapeHtml(formatearPrecioMXN(g.montoEstimado))}</strong></li>`
+    )
+    .join("");
+
   const financialHtml = `
     <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 22px 0;background-color:#0b1224;border:1px solid #334155;border-radius:16px;">
       <tr>
         <td style="padding:20px 22px;">
-          <p style="margin:0 0 10px 0;color:#fbbf24;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">Análisis Financiero de Tu Presupuesto</p>
+          <p style="margin:0 0 10px 0;color:#fbbf24;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">Análisis Financiero y Gastos de Cierre en Guadalajara / ZMG</p>
           <p style="margin:0 0 8px 0;color:#e2e8f0;font-size:13px;line-height:1.5;">
             Presupuesto total capturado: <strong style="color:#ffffff;">${escapeHtml(formatearPrecioMXN(fin.presupuestoTotal))}</strong><br/>
-            Gastos estimados de escrituración (~9% sobre valor del depto): <strong style="color:#fbbf24;">${escapeHtml(formatearPrecioMXN(fin.gastosEstimados))}</strong><br/>
+            Gastos totales de cierre estimados (~${pctLabel} sobre valor del depto): <strong style="color:#fbbf24;">${escapeHtml(formatearPrecioMXN(fin.gastosEstimados))}</strong><br/>
             Valor neto sugerido para departamento: <strong style="color:#34d399;">${escapeHtml(formatearPrecioMXN(fin.valorMaximoInmueble))}</strong><br/>
             Esquema seleccionado: <strong style="color:#ffffff;">${escapeHtml(fin.formaPago)}</strong>
           </p>
+          <ul style="margin:8px 0 0 0;padding-left:18px;">
+            ${desgloseHtml}
+          </ul>
           ${
             fin.requiereCredito
               ? `<div style="margin:12px 0 0 0;padding:12px 14px;background-color:#020617;border:1px solid #475569;border-radius:12px;">
